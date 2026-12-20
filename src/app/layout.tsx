@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import { Playfair_Display, Inter, Libre_Baskerville, Mulish } from "next/font/google";
 import { SmoothScroll } from "@/components/providers/smooth-scroll";
+import { AuthProvider } from "@/components/providers/auth-provider";
 import { CartProvider } from "@/components/providers/cart-provider";
 import { CartDrawer } from "@/components/cart-drawer";
+import { getInitialAuthUser } from "@/lib/supabase/auth";
 import "./globals.css";
 
 const playfair = Playfair_Display({
@@ -43,6 +45,8 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const initialUserPromise = getInitialAuthUser();
+
   return (
     <html
       lang="en"
@@ -50,10 +54,12 @@ export default function RootLayout({
       className={`${playfair.variable} ${inter.variable} ${libreBaskerville.variable} ${mulish.variable} antialiased dark`}
     >
       <body className="font-sans min-h-screen flex flex-col bg-[#131313] text-[#f5f5f5] antialiased">
-        <CartProvider>
-          <SmoothScroll>{children}</SmoothScroll>
-          <CartDrawer />
-        </CartProvider>
+        <AuthProvider initialUserPromise={initialUserPromise}>
+          <CartProvider>
+            <SmoothScroll>{children}</SmoothScroll>
+            <CartDrawer />
+          </CartProvider>
+        </AuthProvider>
       </body>
     </html>
   );
