@@ -18,7 +18,11 @@ export const metadata: Metadata = {
   description: "Manage your account details, saved addresses, and orders.",
 };
 
-async function AccountContent() {
+async function AccountContent({
+  searchParams,
+}: {
+  searchParams: Promise<{ returnTo?: string }>;
+}) {
   await io();
   const supabase = await createSupabaseServerClient();
   if (!supabase) {
@@ -29,8 +33,18 @@ async function AccountContent() {
     data: { user },
   } = await supabase.auth.getUser();
 
+  const resolvedSearchParams = await searchParams;
+  const rawReturnTo = resolvedSearchParams.returnTo;
+  const returnTo =
+    rawReturnTo && rawReturnTo.startsWith("/") && !rawReturnTo.startsWith("//")
+      ? rawReturnTo
+      : null;
+
   if (!user) {
-    redirect("/login?next=/account");
+    const nextTarget = returnTo
+      ? `/account?returnTo=${encodeURIComponent(returnTo)}`
+      : "/account";
+    redirect(`/login?next=${encodeURIComponent(nextTarget)}`);
   }
 
   const [profileRes, addressesRes, ordersRes] = await Promise.all([
@@ -66,6 +80,7 @@ async function AccountContent() {
       addresses={(addressesRes.data as AddressRow[] | null) ?? []}
       orders={(ordersRes.data as OrderWithItems[] | null) ?? []}
       loadError={loadError}
+      returnTo={returnTo}
     />
   );
 }
@@ -87,14 +102,18 @@ function AccountSkeleton() {
   );
 }
 
-export default function AccountPage() {
+export default function AccountPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ returnTo?: string }>;
+}) {
   return (
     <div className="min-h-screen bg-[#131313] text-[#f5f5f5] flex flex-col selection:bg-amber-900/40 selection:text-amber-100">
       <Navbar />
 
       <main className="flex-1 flex flex-col">
         <Suspense fallback={<AccountSkeleton />}>
-          <AccountContent />
+          <AccountContent searchParams={searchParams} />
         </Suspense>
         <FooterSection showTestimonials={false} showSeal={false} />
       </main>

@@ -89,6 +89,17 @@ export function GiftCardSection() {
       image: "/images/tea-box.webp",
       href: "/gift-card",
       subtitle: target,
+      checkoutInput: {
+        itemType: "gift_card",
+        amountRupees: activeAmount,
+        quantity,
+        recipientMode,
+        recipientEmail: recipientEmail.trim(),
+        recipientName: recipientName.trim(),
+        deliveryDate,
+        deliveryTime,
+        message: message.trim(),
+      },
     });
     setNotice(null);
   };

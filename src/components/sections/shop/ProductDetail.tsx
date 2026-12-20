@@ -126,14 +126,32 @@ export function ProductDetail({ product }: ProductDetailProps) {
       image: product.images[0]?.src ?? "",
       href: `/shop/${product.slug}`,
       subtitle: product.weight,
+      checkoutInput: {
+        itemType: "product",
+        slug: product.slug,
+        quantity,
+      },
     });
     setCartNotice(null);
   };
 
   const handleBuyNow = () => {
-    setCartNotice(
-      `Checkout for ${quantity} × ${product.title} will connect to Razorpay next.`
-    );
+    addItem({
+      id: product.id,
+      title: product.title,
+      pricePaise: product.pricePaise,
+      priceFormatted: product.priceFormatted,
+      quantity,
+      image: product.images[0]?.src ?? "",
+      href: `/shop/${product.slug}`,
+      subtitle: product.weight,
+      checkoutInput: {
+        itemType: "product",
+        slug: product.slug,
+        quantity,
+      },
+    });
+    setCartNotice(null);
   };
 
   return (
