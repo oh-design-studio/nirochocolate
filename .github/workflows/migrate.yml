@@ -31,4 +31,4 @@ jobs:
         run: supabase db push --dry-run --remote
 
       - name: Apply migrations
-        run: supabase db push --remote
+        run: supabase db push --remote --yes
