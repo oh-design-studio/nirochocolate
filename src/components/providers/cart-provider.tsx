@@ -8,6 +8,7 @@ import React, {
   useMemo,
   useState,
 } from "react";
+import type { CheckoutItemInput } from "@/lib/pricing";
 
 export interface CartItem {
   id: string;
@@ -18,22 +19,26 @@ export interface CartItem {
   image: string;
   href: string;
   subtitle?: string;
+  checkoutInput?: CheckoutItemInput;
 }
 
 interface CartContextValue {
   items: CartItem[];
   totalCount: number;
   subtotalPaise: number;
+  orderNote: string;
   isCartOpen: boolean;
   openCart: () => void;
   closeCart: () => void;
   addItem: (item: CartItem) => void;
   updateQuantity: (id: string, quantity: number) => void;
   removeItem: (id: string) => void;
+  setOrderNote: (note: string) => void;
   clearCart: () => void;
 }
 
 const STORAGE_KEY = "jenwey_cart_v1";
+const NOTE_STORAGE_KEY = "jenwey_cart_note_v1";
 
 const CartContext = createContext<CartContextValue | null>(null);
 
@@ -48,6 +53,7 @@ export function formatPaiseToInr(paise: number): string {
 /** Global client cart state with localStorage persistence and drawer visibility. */
 export function CartProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([]);
+  const [orderNote, setOrderNoteState] = useState("");
   const [isHydrated, setIsHydrated] = useState(false);
   const [isCartOpen, setIsCartOpen] = useState(false);
 
@@ -59,6 +65,17 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         if (Array.isArray(parsed)) {
           setItems(parsed);
         }
+      }
+      const savedNote = window.localStorage.getItem(NOTE_STORAGE_KEY);
+      if (savedNote) {
+        setOrderNoteState(savedNote);
+      }
+
+      const url = new URL(window.location.href);
+      if (url.searchParams.get("openCart") === "1") {
+        setIsCartOpen(true);
+        url.searchParams.delete("openCart");
+        window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`);
       }
     } catch {
       // Ignore invalid or inaccessible storage
@@ -75,6 +92,15 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       // Ignore storage write errors
     }
   }, [items, isHydrated]);
+
+  useEffect(() => {
+    if (!isHydrated) return;
+    try {
+      window.localStorage.setItem(NOTE_STORAGE_KEY, orderNote);
+    } catch {
+      // Ignore storage write errors
+    }
+  }, [orderNote, isHydrated]);
 
   const openCart = useCallback(() => setIsCartOpen(true), []);
   const closeCart = useCallback(() => setIsCartOpen(false), []);
@@ -110,8 +136,13 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     setItems((prev) => prev.filter((item) => item.id !== id));
   }, []);
 
+  const setOrderNote = useCallback((note: string) => {
+    setOrderNoteState(note.slice(0, 500));
+  }, []);
+
   const clearCart = useCallback(() => {
     setItems([]);
+    setOrderNoteState("");
   }, []);
 
   const totalCount = useMemo(
@@ -129,24 +160,28 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       items,
       totalCount,
       subtotalPaise,
+      orderNote,
       isCartOpen,
       openCart,
       closeCart,
       addItem,
       updateQuantity,
       removeItem,
+      setOrderNote,
       clearCart,
     }),
     [
       items,
       totalCount,
       subtotalPaise,
+      orderNote,
       isCartOpen,
       openCart,
       closeCart,
       addItem,
       updateQuantity,
       removeItem,
+      setOrderNote,
       clearCart,
     ]
   );

@@ -71,6 +71,7 @@ export interface OrderRow {
   customer_email: string;
   customer_phone: string;
   shipping_address: ShippingAddressSnapshot;
+  order_note: string;
   subtotal_paise: number;
   shipping_paise: number;
   total_paise: number;

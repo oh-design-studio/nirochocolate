@@ -7,7 +7,9 @@ const isPlaceholderValue = (val?: string | null): boolean => {
     trimmed === "" ||
     trimmed.includes("placeholder") ||
     trimmed.includes("your-project-ref") ||
-    trimmed.includes("your-supabase")
+    trimmed.includes("your-supabase") ||
+    trimmed.includes("your-key-id") ||
+    trimmed.includes("your-razorpay")
   );
 };
 
@@ -15,10 +17,13 @@ const publicEnvSchema = z.object({
   NEXT_PUBLIC_SITE_URL: z.string().url().default("http://localhost:3000"),
   NEXT_PUBLIC_SUPABASE_URL: z.string().default(""),
   NEXT_PUBLIC_SUPABASE_ANON_KEY: z.string().default(""),
+  NEXT_PUBLIC_RAZORPAY_KEY_ID: z.string().default(""),
 });
 
 const serverEnvSchema = z.object({
   SUPABASE_SERVICE_ROLE_KEY: z.string().default(""),
+  RAZORPAY_KEY_SECRET: z.string().default(""),
+  RAZORPAY_WEBHOOK_SECRET: z.string().default(""),
 });
 
 export function getPublicEnv() {
@@ -28,12 +33,15 @@ export function getPublicEnv() {
     NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL || "",
     NEXT_PUBLIC_SUPABASE_ANON_KEY:
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "",
+    NEXT_PUBLIC_RAZORPAY_KEY_ID: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || "",
   });
 }
 
 export function getServerEnv() {
   return serverEnvSchema.parse({
     SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY || "",
+    RAZORPAY_KEY_SECRET: process.env.RAZORPAY_KEY_SECRET || "",
+    RAZORPAY_WEBHOOK_SECRET: process.env.RAZORPAY_WEBHOOK_SECRET || "",
   });
 }
 
@@ -52,4 +60,18 @@ export function isSupabaseAdminConfigured(): boolean {
     isSupabaseConfigured() &&
     !isPlaceholderValue(srv.SUPABASE_SERVICE_ROLE_KEY)
   );
+}
+
+export function isRazorpayConfigured(): boolean {
+  const pub = getPublicEnv();
+  const srv = getServerEnv();
+  return (
+    !isPlaceholderValue(pub.NEXT_PUBLIC_RAZORPAY_KEY_ID) &&
+    !isPlaceholderValue(srv.RAZORPAY_KEY_SECRET)
+  );
+}
+
+export function isRazorpayWebhookConfigured(): boolean {
+  const srv = getServerEnv();
+  return !isPlaceholderValue(srv.RAZORPAY_WEBHOOK_SECRET);
 }

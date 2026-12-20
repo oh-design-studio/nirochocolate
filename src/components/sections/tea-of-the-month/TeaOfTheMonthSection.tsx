@@ -93,6 +93,16 @@ export function TeaOfTheMonthSection() {
       image: GALLERY_IMAGES[0].src,
       href: "/tea-of-the-month",
       subtitle: `${giftLength} · ${pouches} · ${format} · ${taste}`,
+      checkoutInput: {
+        itemType: "subscription",
+        giftLength,
+        pouches,
+        format: format as (typeof FORMAT_OPTIONS)[number],
+        taste: taste as (typeof TASTE_OPTIONS)[number],
+        quantity,
+        giftMessage: giftMessage.trim(),
+        recipientEmail: recipientEmail.trim(),
+      },
     });
   };
 
@@ -109,10 +119,16 @@ export function TeaOfTheMonthSection() {
       image: GALLERY_IMAGES[0].src,
       href: "/tea-of-the-month",
       subtitle: `${giftLength} · ${pouches} · ${format} · ${taste}`,
-    });
-    setNotice({
-      type: "info",
-      text: "Added to your cart — checkout will connect to Razorpay next.",
+      checkoutInput: {
+        itemType: "subscription",
+        giftLength,
+        pouches,
+        format: format as (typeof FORMAT_OPTIONS)[number],
+        taste: taste as (typeof TASTE_OPTIONS)[number],
+        quantity,
+        giftMessage: giftMessage.trim(),
+        recipientEmail: recipientEmail.trim(),
+      },
     });
   };
 

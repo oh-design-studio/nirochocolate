@@ -27,6 +27,7 @@ interface AccountDashboardProps {
   addresses: AddressRow[];
   orders: OrderWithItems[];
   loadError?: string | null;
+  returnTo?: string | null;
 }
 
 const STATUS_STYLES: Record<OrderStatus, string> = {
@@ -63,6 +64,7 @@ export function AccountDashboard({
   addresses,
   orders,
   loadError,
+  returnTo,
 }: AccountDashboardProps) {
   const router = useRouter();
   const [isSigningOut, setIsSigningOut] = useState(false);
@@ -215,6 +217,22 @@ export function AccountDashboard({
         {loadError && (
           <div className="mb-8">
             <FeedbackBanner feedback={{ type: "error", text: loadError }} />
+          </div>
+        )}
+
+        {returnTo && (
+          <div className="mb-8 bg-white border border-neutral-900 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <p className="font-mulish text-xs sm:text-sm text-neutral-800">
+              Complete your <strong>name, phone number,</strong> and{" "}
+              <strong>delivery address</strong> below, then return to your cart
+              to finish payment.
+            </p>
+            <Link
+              href={returnTo}
+              className="shrink-0 px-5 h-9 bg-[#181818] hover:bg-black text-white font-mulish text-xs uppercase tracking-[0.14em] inline-flex items-center justify-center transition-colors"
+            >
+              Return to Checkout &rarr;
+            </Link>
           </div>
         )}
 
