@@ -3,9 +3,8 @@ name: Deploy migrations
 on:
   push:
     branches: [main]
-    paths:
-      - "supabase/migrations/**"
-
+  workflow_dispatch:
+  
 concurrency:
   group: supabase-migrations
   cancel-in-progress: false
