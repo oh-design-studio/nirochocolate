@@ -1,24 +1,57 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { isSupabaseConfigured } from "@/lib/env";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
-type AuthMode = "login" | "signup" | "forgot";
+type AuthMode = "login" | "signup" | "forgot" | "update-password";
 
 /** Minimalist full-screen authentication form (Email & Password, no social providers). */
 export function LoginForm() {
   const router = useRouter();
-  const [mode, setMode] = useState<AuthMode>("login");
+  const searchParams = useSearchParams();
+  const rawMode = searchParams.get("mode");
+  const rawNext = searchParams.get("next");
+  const rawError = searchParams.get("error");
+
+  const safeNext =
+    rawNext && rawNext.startsWith("/") && !rawNext.startsWith("//")
+      ? rawNext
+      : "/account";
+
+  const [mode, setMode] = useState<AuthMode>(
+    rawMode === "update-password" ? "update-password" : "login"
+  );
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [status, setStatus] = useState<{
     type: "error" | "success";
     message: string;
-  } | null>(null);
+  } | null>(
+    rawError === "auth_link_invalid"
+      ? {
+          type: "error",
+          message:
+            "That verification or reset link has expired or is invalid. Please request a new one.",
+        }
+      : rawError === "supabase_unconfigured"
+        ? {
+            type: "error",
+            message:
+              "Authentication is not active yet — add your Supabase keys to .env.local.",
+          }
+        : null
+  );
+
+  useEffect(() => {
+    if (rawMode === "update-password") {
+      setMode("update-password");
+    }
+  }, [rawMode]);
 
   const switchMode = (nextMode: AuthMode) => {
     setMode(nextMode);
@@ -38,7 +71,7 @@ export function LoginForm() {
     setStatus(null);
 
     const trimmedEmail = email.trim();
-    if (!trimmedEmail) {
+    if (mode !== "update-password" && !trimmedEmail) {
       setStatus({ type: "error", message: "Please enter your email address." });
       return;
     }
@@ -47,6 +80,14 @@ export function LoginForm() {
       setStatus({
         type: "error",
         message: "Password must be at least 6 characters.",
+      });
+      return;
+    }
+
+    if (mode === "update-password" && password !== confirmPassword) {
+      setStatus({
+        type: "error",
+        message: "Passwords do not match.",
       });
       return;
     }
@@ -73,44 +114,69 @@ export function LoginForm() {
           setStatus({ type: "error", message: error.message });
           return;
         }
-        router.push("/");
+        router.push(safeNext);
         router.refresh();
         return;
       }
 
       if (mode === "signup") {
+        const emailRedirectTo = `${window.location.origin}/auth/confirm?next=${encodeURIComponent(
+          safeNext
+        )}`;
         const { data, error } = await supabase.auth.signUp({
           email: trimmedEmail,
           password,
+          options: {
+            emailRedirectTo,
+          },
         });
         if (error) {
           setStatus({ type: "error", message: error.message });
           return;
         }
         if (data.session) {
-          router.push("/");
+          router.push(safeNext);
           router.refresh();
           return;
         }
         setStatus({
           type: "success",
           message:
-            "Account created. Please check your inbox to confirm your email address.",
+            "Account created. Please check your inbox and click the confirmation link to activate your account.",
         });
         return;
       }
 
-      const { error } = await supabase.auth.resetPasswordForEmail(trimmedEmail, {
-        redirectTo: `${window.location.origin}/login`,
-      });
+      if (mode === "forgot") {
+        const redirectTo = `${window.location.origin}/auth/confirm?next=${encodeURIComponent(
+          "/login?mode=update-password"
+        )}`;
+        const { error } = await supabase.auth.resetPasswordForEmail(
+          trimmedEmail,
+          { redirectTo }
+        );
+        if (error) {
+          setStatus({ type: "error", message: error.message });
+          return;
+        }
+        setStatus({
+          type: "success",
+          message: "Password reset instructions have been sent to your email.",
+        });
+        return;
+      }
+
+      const { error } = await supabase.auth.updateUser({ password });
       if (error) {
         setStatus({ type: "error", message: error.message });
         return;
       }
       setStatus({
         type: "success",
-        message: "Password reset instructions have been sent to your email.",
+        message: "Password updated successfully. Redirecting to your account...",
       });
+      router.push("/account");
+      router.refresh();
     } catch {
       setStatus({
         type: "error",
@@ -126,14 +192,18 @@ export function LoginForm() {
       ? "Log In"
       : mode === "signup"
         ? "Sign Up"
-        : "Reset Password";
+        : mode === "forgot"
+          ? "Reset Password"
+          : "Set New Password";
 
   const buttonLabel =
     mode === "login"
       ? "Log In"
       : mode === "signup"
         ? "Sign Up"
-        : "Send Reset Link";
+        : mode === "forgot"
+          ? "Send Reset Link"
+          : "Update Password";
 
   return (
     <div className="relative min-h-screen w-full bg-white text-neutral-900 flex flex-col items-center justify-center px-5 py-16">
@@ -164,51 +234,55 @@ export function LoginForm() {
           {heading}
         </h1>
 
-        <p className="font-mulish text-xs sm:text-[13px] text-neutral-700 text-center mb-9">
-          {mode === "login" ? (
-            <>
-              New to this site?{" "}
-              <button
-                type="button"
-                onClick={() => switchMode("signup")}
-                className="text-[#6b5b7b] hover:text-[#4e3f5c] transition-colors cursor-pointer"
-              >
-                Sign Up
-              </button>
-            </>
-          ) : (
-            <>
-              Already have an account?{" "}
-              <button
-                type="button"
-                onClick={() => switchMode("login")}
-                className="text-[#6b5b7b] hover:text-[#4e3f5c] transition-colors cursor-pointer"
-              >
-                Log In
-              </button>
-            </>
-          )}
-        </p>
+        {mode !== "update-password" && (
+          <p className="font-mulish text-xs sm:text-[13px] text-neutral-700 text-center mb-9">
+            {mode === "login" ? (
+              <>
+                New to this site?{" "}
+                <button
+                  type="button"
+                  onClick={() => switchMode("signup")}
+                  className="text-[#6b5b7b] hover:text-[#4e3f5c] transition-colors cursor-pointer"
+                >
+                  Sign Up
+                </button>
+              </>
+            ) : (
+              <>
+                Already have an account?{" "}
+                <button
+                  type="button"
+                  onClick={() => switchMode("login")}
+                  className="text-[#6b5b7b] hover:text-[#4e3f5c] transition-colors cursor-pointer"
+                >
+                  Log In
+                </button>
+              </>
+            )}
+          </p>
+        )}
 
         <form onSubmit={handleSubmit} className="w-full flex flex-col" noValidate>
-          <div className="mb-5">
-            <label
-              htmlFor="auth-email"
-              className="block font-mulish text-xs text-neutral-600 mb-1"
-            >
-              Email
-            </label>
-            <input
-              id="auth-email"
-              type="email"
-              autoComplete="email"
-              autoFocus
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="w-full bg-transparent border-b border-neutral-800 focus:border-black py-2 font-mulish text-sm text-neutral-900 outline-none rounded-none"
-            />
-          </div>
+          {mode !== "update-password" && (
+            <div className="mb-5">
+              <label
+                htmlFor="auth-email"
+                className="block font-mulish text-xs text-neutral-600 mb-1"
+              >
+                Email
+              </label>
+              <input
+                id="auth-email"
+                type="email"
+                autoComplete="email"
+                autoFocus
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="w-full bg-transparent border-b border-neutral-800 focus:border-black py-2 font-mulish text-sm text-neutral-900 outline-none rounded-none"
+              />
+            </div>
+          )}
 
           {mode !== "forgot" && (
             <div className="mb-4">
@@ -216,7 +290,7 @@ export function LoginForm() {
                 htmlFor="auth-password"
                 className="block font-mulish text-xs text-neutral-600 mb-1"
               >
-                Password
+                {mode === "update-password" ? "New Password" : "Password"}
               </label>
               <input
                 id="auth-password"
@@ -227,6 +301,26 @@ export function LoginForm() {
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
+                className="w-full bg-transparent border-b border-neutral-800 focus:border-black py-2 font-mulish text-sm text-neutral-900 outline-none rounded-none"
+              />
+            </div>
+          )}
+
+          {mode === "update-password" && (
+            <div className="mb-5">
+              <label
+                htmlFor="auth-confirm-password"
+                className="block font-mulish text-xs text-neutral-600 mb-1"
+              >
+                Confirm New Password
+              </label>
+              <input
+                id="auth-confirm-password"
+                type="password"
+                autoComplete="new-password"
+                required
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
                 className="w-full bg-transparent border-b border-neutral-800 focus:border-black py-2 font-mulish text-sm text-neutral-900 outline-none rounded-none"
               />
             </div>

@@ -1,12 +1,29 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { Suspense, useState } from "react";
 import Link from "next/link";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "cn";
 import { HamburgerIcon, CartIcon, Logo } from "@/components/icons";
 import { MenuOverlay } from "@/components/menu-overlay";
 import { useCart } from "@/components/providers/cart-provider";
+import { useAuthUser } from "@/components/providers/auth-provider";
+
+function NavAuthLink() {
+  const user = useAuthUser();
+
+  return (
+    <Link
+      href={user ? "/account" : "/login"}
+      className={cn(
+        buttonVariants({ variant: "ghost" }),
+        "font-heading text-[10px] sm:text-[11px] xl:text-[12px] font-medium tracking-[0.06em] text-[#ffffff] hover:text-white hover:bg-white/5 px-2 sm:px-2.5 py-1 sm:py-1.5 h-auto uppercase mt-1.5 sm:mt-2"
+      )}
+    >
+      {user ? "ACCOUNT" : "LOG IN"}
+    </Link>
+  );
+}
 
 export function Navbar() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -80,16 +97,17 @@ export function Navbar() {
                 RIGHT SECTION: Login & Shopping Bag with Item Counter
                ========================================================= */}
             <div className="flex items-start justify-end gap-2.5 sm:gap-5 md:gap-7 flex-1">
-              {/* Login Link */}
-              <Link
-                href="/login"
-                className={cn(
-                  buttonVariants({ variant: "ghost" }),
-                  "font-heading text-[10px] sm:text-[11px] xl:text-[12px] font-medium tracking-[0.06em] text-[#ffffff] hover:text-white hover:bg-white/5 px-2 sm:px-2.5 py-1 sm:py-1.5 h-auto uppercase mt-1.5 sm:mt-2"
-                )}
+              {/* Login / Account Link (streamed inside Suspense to prevent auth flash) */}
+              <Suspense
+                fallback={
+                  <span
+                    aria-hidden="true"
+                    className="inline-block w-[58px] sm:w-[68px] h-7 mt-1.5 sm:mt-2 shrink-0"
+                  />
+                }
               >
-                LOG IN
-              </Link>
+                <NavAuthLink />
+              </Suspense>
 
               {/* Cart / Shopping Bag Button (Using official SVG with built-in count) */}
               <Button
