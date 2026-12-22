@@ -14,7 +14,7 @@ import type {
 } from "@/types/database";
 
 export const metadata: Metadata = {
-  title: "My Account | Jenwey Tea Co.",
+  title: "My Account | Niro Chocolate",
   description: "Manage your account details, saved addresses, and orders.",
 };
 

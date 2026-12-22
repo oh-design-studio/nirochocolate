@@ -3,11 +3,24 @@ import type { OrderItemType } from "@/types/database";
 
 export const SHIPPING_FEE_PAISE = 0;
 
+export const MAX_CART_ITEMS = 50;
+export const MAX_QUANTITY_PER_PRODUCT = 20;
+export const MIN_ORDER_TOTAL_PAISE = 100; // ₹1 minimum required by Razorpay INR
+export const MAX_ORDER_TOTAL_PAISE = 100_000_000; // ₹10,00,000 hard order cap
+
 export const GIFT_CARD_PRESET_RUPEES = [
   500, 1000, 2000, 3000, 5000, 7500, 10000,
 ] as const;
 export const GIFT_CARD_MIN_RUPEES = 100;
 export const GIFT_CARD_MAX_RUPEES = 100000;
+
+export const GIFT_CARD_DELIVERY_TIMES = [
+  "Now",
+  "09:00 AM",
+  "12:00 PM",
+  "03:00 PM",
+  "06:00 PM",
+] as const;
 
 export const TEA_OF_THE_MONTH_LENGTHS = [
   { label: "One Month", months: 1, basePaise: 150000 },
@@ -34,11 +47,40 @@ export const TEA_OF_THE_MONTH_TASTES = [
   "Let Them Choose",
 ] as const;
 
+const optionalEmailSchema = z
+  .string()
+  .trim()
+  .max(200)
+  .optional()
+  .default("")
+  .refine(
+    (val) => val === "" || z.string().email().safeParse(val).success,
+    "Please enter a valid email address."
+  );
+
+function isValidIsoDate(val: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(val)) return false;
+  const parsed = new Date(`${val}T00:00:00Z`);
+  if (Number.isNaN(parsed.getTime())) return false;
+  return parsed.toISOString().slice(0, 10) === val;
+}
+
+const optionalIsoDateSchema = z
+  .string()
+  .trim()
+  .max(20)
+  .optional()
+  .default("")
+  .refine(
+    (val) => val === "" || isValidIsoDate(val),
+    "Please enter a valid delivery date (YYYY-MM-DD)."
+  );
+
 export const checkoutItemInputSchema = z.discriminatedUnion("itemType", [
   z.object({
     itemType: z.literal("product"),
     slug: z.string().trim().min(1).max(160),
-    quantity: z.number().int().min(1).max(20),
+    quantity: z.number().int().min(1).max(MAX_QUANTITY_PER_PRODUCT),
   }),
   z.object({
     itemType: z.literal("gift_card"),
@@ -47,12 +89,12 @@ export const checkoutItemInputSchema = z.discriminatedUnion("itemType", [
       .int()
       .min(GIFT_CARD_MIN_RUPEES)
       .max(GIFT_CARD_MAX_RUPEES),
-    quantity: z.number().int().min(1).max(20),
+    quantity: z.number().int().min(1).max(MAX_QUANTITY_PER_PRODUCT),
     recipientMode: z.enum(["someone-else", "myself"]),
-    recipientEmail: z.string().trim().max(200).optional().default(""),
+    recipientEmail: optionalEmailSchema,
     recipientName: z.string().trim().max(120).optional().default(""),
-    deliveryDate: z.string().trim().max(20).optional().default(""),
-    deliveryTime: z.string().trim().max(20).optional().default("Now"),
+    deliveryDate: optionalIsoDateSchema,
+    deliveryTime: z.enum(GIFT_CARD_DELIVERY_TIMES).optional().default("Now"),
     message: z.string().trim().max(500).optional().default(""),
   }),
   z.object({
@@ -61,9 +103,12 @@ export const checkoutItemInputSchema = z.discriminatedUnion("itemType", [
     pouches: z.string().trim().min(1),
     format: z.enum(TEA_OF_THE_MONTH_FORMATS),
     taste: z.enum(TEA_OF_THE_MONTH_TASTES),
-    quantity: z.number().int().min(1).max(20),
+    quantity: z.number().int().min(1).max(MAX_QUANTITY_PER_PRODUCT),
     giftMessage: z.string().trim().max(500).optional().default(""),
-    recipientEmail: z.string().trim().max(100).optional().default(""),
+    recipientEmail: optionalEmailSchema.refine(
+      (val) => val.length <= 100,
+      "Recipient email must be 100 characters or fewer."
+    ),
   }),
 ]);
 
@@ -97,6 +142,7 @@ export interface PricedOrderSummary {
   shippingPaise: number;
   totalPaise: number;
   currency: "INR";
+  requiresShippingAddress: boolean;
 }
 
 function formatInrWhole(rupees: number): string {
@@ -105,7 +151,7 @@ function formatInrWhole(rupees: number): string {
 
 /**
  * Computes authoritative order line items and totals in integer paise.
- * Never trusts any price or total supplied by the browser.
+ * Merges duplicate product slugs, enforces min/max bounds, and never trusts client prices.
  */
 export function priceCheckoutItems(
   inputs: CheckoutItemInput[],
@@ -117,11 +163,49 @@ export function priceCheckoutItems(
     return { ok: false, error: "Your cart is empty." };
   }
 
-  const items: PricedOrderItem[] = [];
-  let subtotalPaise = 0;
+  if (inputs.length > MAX_CART_ITEMS) {
+    return {
+      ok: false,
+      error: `Your cart cannot contain more than ${MAX_CART_ITEMS} line items.`,
+    };
+  }
+
+  // Merge duplicate product slugs so clients cannot bypass per-product max quantity
+  const normalizedInputs: CheckoutItemInput[] = [];
+  const productIndexBySlug = new Map<string, number>();
 
   for (const input of inputs) {
     if (input.itemType === "product") {
+      const existingIdx = productIndexBySlug.get(input.slug);
+      if (existingIdx !== undefined) {
+        const existing = normalizedInputs[existingIdx];
+        if (existing.itemType === "product") {
+          const mergedQuantity = existing.quantity + input.quantity;
+          if (mergedQuantity > MAX_QUANTITY_PER_PRODUCT) {
+            return {
+              ok: false,
+              error: `You can order at most ${MAX_QUANTITY_PER_PRODUCT} units of "${input.slug}" per order.`,
+            };
+          }
+          normalizedInputs[existingIdx] = {
+            ...existing,
+            quantity: mergedQuantity,
+          };
+          continue;
+        }
+      }
+      productIndexBySlug.set(input.slug, normalizedInputs.length);
+    }
+    normalizedInputs.push(input);
+  }
+
+  const items: PricedOrderItem[] = [];
+  let subtotalPaise = 0;
+  let requiresShippingAddress = false;
+
+  for (const input of normalizedInputs) {
+    if (input.itemType === "product") {
+      requiresShippingAddress = true;
       const product = productsBySlug.get(input.slug);
       if (!product || !product.is_published) {
         return {
@@ -135,9 +219,18 @@ export function priceCheckoutItems(
           error: `"${product.title}" is currently out of stock.`,
         };
       }
+      if (!Number.isSafeInteger(product.price_paise) || product.price_paise <= 0) {
+        return {
+          ok: false,
+          error: `"${product.title}" has an invalid price and cannot be ordered right now.`,
+        };
+      }
 
       const unitPricePaise = product.price_paise;
       const lineTotalPaise = unitPricePaise * input.quantity;
+      if (!Number.isSafeInteger(lineTotalPaise) || lineTotalPaise <= 0) {
+        return { ok: false, error: "Invalid order line total." };
+      }
       subtotalPaise += lineTotalPaise;
 
       items.push({
@@ -158,12 +251,16 @@ export function priceCheckoutItems(
       if (input.recipientMode === "someone-else" && !input.recipientEmail) {
         return {
           ok: false,
-          error: "Recipient email is required for gift cards sent to someone else.",
+          error:
+            "Recipient email is required for gift cards sent to someone else.",
         };
       }
 
       const unitPricePaise = input.amountRupees * 100;
       const lineTotalPaise = unitPricePaise * input.quantity;
+      if (!Number.isSafeInteger(lineTotalPaise) || lineTotalPaise <= 0) {
+        return { ok: false, error: "Invalid gift card total." };
+      }
       subtotalPaise += lineTotalPaise;
 
       items.push({
@@ -206,6 +303,9 @@ export function priceCheckoutItems(
 
     const unitPricePaise = lengthOpt.basePaise * pouchOpt.multiplier;
     const lineTotalPaise = unitPricePaise * input.quantity;
+    if (!Number.isSafeInteger(lineTotalPaise) || lineTotalPaise <= 0) {
+      return { ok: false, error: "Invalid subscription total." };
+    }
     subtotalPaise += lineTotalPaise;
 
     items.push({
@@ -232,6 +332,22 @@ export function priceCheckoutItems(
   const shippingPaise = SHIPPING_FEE_PAISE;
   const totalPaise = subtotalPaise + shippingPaise;
 
+  if (!Number.isSafeInteger(totalPaise) || totalPaise < MIN_ORDER_TOTAL_PAISE) {
+    return {
+      ok: false,
+      error: "Order total must be at least ₹1.00.",
+    };
+  }
+
+  if (totalPaise > MAX_ORDER_TOTAL_PAISE) {
+    return {
+      ok: false,
+      error: `Order total cannot exceed ${formatInrWhole(
+        MAX_ORDER_TOTAL_PAISE / 100
+      )}.`,
+    };
+  }
+
   return {
     ok: true,
     summary: {
@@ -240,6 +356,7 @@ export function priceCheckoutItems(
       shippingPaise,
       totalPaise,
       currency: "INR",
+      requiresShippingAddress,
     },
   };
 }

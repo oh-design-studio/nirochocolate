@@ -3,16 +3,15 @@
 import React, { useEffect, useState } from "react";
 import Image from "next/image";
 import { useCart } from "@/components/providers/cart-provider";
+import {
+  GIFT_CARD_DELIVERY_TIMES,
+  GIFT_CARD_MAX_RUPEES,
+  GIFT_CARD_MIN_RUPEES,
+  GIFT_CARD_PRESET_RUPEES,
+} from "@/lib/pricing";
 
-const PRESET_AMOUNTS = [500, 1000, 2000, 3000, 5000, 7500, 10000] as const;
-
-const DELIVERY_TIMES = [
-  "Now",
-  "09:00 AM",
-  "12:00 PM",
-  "03:00 PM",
-  "06:00 PM",
-] as const;
+const PRESET_AMOUNTS = GIFT_CARD_PRESET_RUPEES;
+const DELIVERY_TIMES = GIFT_CARD_DELIVERY_TIMES;
 
 type RecipientMode = "someone-else" | "myself";
 
@@ -32,7 +31,9 @@ export function GiftCardSection() {
   const [recipientEmail, setRecipientEmail] = useState("");
   const [recipientName, setRecipientName] = useState("");
   const [deliveryDate, setDeliveryDate] = useState("");
-  const [deliveryTime, setDeliveryTime] = useState<string>("Now");
+  const [deliveryTime, setDeliveryTime] = useState<
+    (typeof GIFT_CARD_DELIVERY_TIMES)[number]
+  >("Now");
   const [message, setMessage] = useState("");
   const [notice, setNotice] = useState<{
     type: "success" | "error";
@@ -59,18 +60,24 @@ export function GiftCardSection() {
     event.preventDefault();
     setNotice(null);
 
-    if (activeAmount < 100) {
+    if (
+      activeAmount < GIFT_CARD_MIN_RUPEES ||
+      activeAmount > GIFT_CARD_MAX_RUPEES
+    ) {
       setNotice({
         type: "error",
-        text: "Please enter a gift card amount of at least ₹100.",
+        text: `Please enter a gift card amount between ${formatInr(GIFT_CARD_MIN_RUPEES)} and ${formatInr(GIFT_CARD_MAX_RUPEES)}.`,
       });
       return;
     }
 
-    if (recipientMode === "someone-else" && !recipientEmail.trim()) {
+    if (
+      recipientMode === "someone-else" &&
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipientEmail.trim())
+    ) {
       setNotice({
         type: "error",
-        text: "Please enter the recipient email address.",
+        text: "Please enter a valid recipient email address.",
       });
       return;
     }
@@ -217,12 +224,12 @@ export function GiftCardSection() {
                     <input
                       id="custom-gift-amount"
                       type="number"
-                      min={100}
-                      max={100000}
+                      min={GIFT_CARD_MIN_RUPEES}
+                      max={GIFT_CARD_MAX_RUPEES}
                       step={50}
                       value={customAmount}
                       onChange={(e) => setCustomAmount(e.target.value)}
-                      placeholder="Enter amount (min ₹100)"
+                      placeholder={`Enter amount (min ${formatInr(GIFT_CARD_MIN_RUPEES)})`}
                       className="w-full sm:w-56 h-10 border border-neutral-300 px-3 font-mulish text-sm text-neutral-900 outline-none focus:border-neutral-900 transition-colors"
                     />
                   </div>
@@ -363,7 +370,12 @@ export function GiftCardSection() {
                           <select
                             id="gift-delivery-time"
                             value={deliveryTime}
-                            onChange={(e) => setDeliveryTime(e.target.value)}
+                            onChange={(e) =>
+                              setDeliveryTime(
+                                e.target
+                                  .value as (typeof GIFT_CARD_DELIVERY_TIMES)[number]
+                              )
+                            }
                             className="w-full h-10 border border-neutral-300 pl-3 pr-8 font-mulish text-sm text-neutral-900 outline-none focus:border-neutral-900 transition-colors bg-white appearance-none cursor-pointer"
                           >
                             {DELIVERY_TIMES.map((time) => (

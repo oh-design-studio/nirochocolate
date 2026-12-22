@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { isSupabaseAdminConfigured } from "@/lib/env";
-import { verifyRazorpayPaymentSignature } from "@/lib/razorpay";
+import { isRazorpayConfigured, isSupabaseAdminConfigured } from "@/lib/env";
+import {
+  extractRazorpayErrorInfo,
+  fetchRazorpayPaymentWithTimeout,
+  verifyRazorpayPaymentSignature,
+} from "@/lib/razorpay";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -11,10 +15,23 @@ const verifySchema = z.object({
   razorpay_signature: z.string().trim().min(1),
 });
 
+function isAuthMissingSessionError(error: {
+  name?: string;
+  status?: number;
+}): boolean {
+  return (
+    error.name === "AuthSessionMissingError" ||
+    error.status === 400 ||
+    error.status === 401 ||
+    error.status === 403
+  );
+}
+
 export async function POST(request: Request) {
-  if (!isSupabaseAdminConfigured()) {
+  if (!isRazorpayConfigured() || !isSupabaseAdminConfigured()) {
+    console.error("[verify-payment] Payment verification service unconfigured.");
     return NextResponse.json(
-      { error: "Database admin client is not configured." },
+      { error: "Payment verification is temporarily unavailable." },
       { status: 503 }
     );
   }
@@ -22,14 +39,26 @@ export async function POST(request: Request) {
   const supabase = await createSupabaseServerClient();
   if (!supabase) {
     return NextResponse.json(
-      { error: "Authentication service unavailable." },
+      { error: "Authentication service is temporarily unavailable." },
       { status: 503 }
     );
   }
 
   const {
     data: { user },
+    error: authError,
   } = await supabase.auth.getUser();
+
+  if (authError && !isAuthMissingSessionError(authError)) {
+    console.error("[verify-payment] auth.getUser error:", {
+      name: authError.name,
+      status: authError.status,
+    });
+    return NextResponse.json(
+      { error: "Unable to verify your session right now." },
+      { status: 503 }
+    );
+  }
 
   if (!user) {
     return NextResponse.json(
@@ -75,18 +104,28 @@ export async function POST(request: Request) {
   const admin = createSupabaseAdminClient();
   if (!admin) {
     return NextResponse.json(
-      { error: "Database admin client unavailable." },
+      { error: "Payment verification is temporarily unavailable." },
       { status: 503 }
     );
   }
 
   const { data: order, error: lookupError } = await admin
     .from("orders")
-    .select("id, user_id, order_number, status")
+    .select("id, user_id, order_number, status, total_paise, currency, paid_at")
     .eq("razorpay_order_id", razorpay_order_id)
     .maybeSingle();
 
-  if (lookupError || !order) {
+  if (lookupError) {
+    console.error("[verify-payment] Order lookup error:", {
+      message: lookupError.message,
+    });
+    return NextResponse.json(
+      { error: "Unable to verify order right now." },
+      { status: 500 }
+    );
+  }
+
+  if (!order) {
     return NextResponse.json(
       { error: "Order not found for this payment." },
       { status: 404 }
@@ -100,24 +139,78 @@ export async function POST(request: Request) {
     );
   }
 
-  // Idempotent update — safe if webhook also marks the order paid concurrently
-  if (order.status !== "paid") {
-    const { error: updateError } = await admin
-      .from("orders")
-      .update({
-        status: "paid",
-        razorpay_payment_id,
-        razorpay_signature,
-        paid_at: new Date().toISOString(),
-      })
-      .eq("id", order.id);
+  if (order.status === "paid") {
+    return NextResponse.json({
+      ok: true,
+      orderNumber: order.order_number,
+    });
+  }
 
-    if (updateError) {
+  if (order.status === "cancelled" || order.status === "refunded") {
+    return NextResponse.json(
+      { error: "This order is no longer eligible for payment confirmation." },
+      { status: 409 }
+    );
+  }
+
+  // Confirm captured/authorized status, amount, currency, and order link directly with Razorpay
+  try {
+    const payment = await fetchRazorpayPaymentWithTimeout(razorpay_payment_id);
+    const paidAmount = Number(payment?.amount);
+    const paidStatus = payment?.status;
+
+    if (
+      payment?.order_id !== razorpay_order_id ||
+      !Number.isFinite(paidAmount) ||
+      paidAmount !== Number(order.total_paise) ||
+      payment?.currency !== order.currency ||
+      (paidStatus !== "captured" && paidStatus !== "authorized")
+    ) {
+      console.error("[verify-payment] Payment mismatch with order:", {
+        orderId: order.id,
+        expectedAmount: order.total_paise,
+        paidAmount,
+        expectedCurrency: order.currency,
+        paidCurrency: payment?.currency,
+        paidStatus,
+      });
       return NextResponse.json(
-        { error: updateError.message },
-        { status: 500 }
+        { error: "Payment details do not match this order." },
+        { status: 400 }
       );
     }
+  } catch (err) {
+    console.error("[verify-payment] Razorpay payment fetch failed:", {
+      orderId: order.id,
+      ...extractRazorpayErrorInfo(err),
+    });
+    return NextResponse.json(
+      { error: "Unable to confirm payment status right now. Please try again." },
+      { status: 502 }
+    );
+  }
+
+  // Guard update in SQL so concurrent webhook/cancellation never gets overwritten
+  const { error: updateError } = await admin
+    .from("orders")
+    .update({
+      status: "paid",
+      razorpay_payment_id,
+      razorpay_signature,
+      paid_at: order.paid_at ?? new Date().toISOString(),
+    })
+    .eq("id", order.id)
+    .in("status", ["pending", "failed"]);
+
+  if (updateError) {
+    console.error("[verify-payment] Order update failed:", {
+      orderId: order.id,
+      message: updateError.message,
+    });
+    return NextResponse.json(
+      { error: "Unable to update order status right now." },
+      { status: 500 }
+    );
   }
 
   return NextResponse.json({

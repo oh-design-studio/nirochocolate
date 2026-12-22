@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -24,7 +24,7 @@ import { loadRazorpayCheckoutScript } from "@/lib/razorpay-checkout";
 function PaymentBadges() {
   return (
     <span className="inline-flex items-center -space-x-1.5" aria-hidden="true">
-      <span className="w-5 h-5 rounded-full bg-white border border-neutral-200 flex items-center justify-center text-[7px] font-bold tracking-tighter text-[#002970]">
+      <span className="h-5 min-w-[26px] px-1 rounded-full bg-white border border-neutral-200 flex items-center justify-center text-[7px] font-bold tracking-tight text-[#002970]">
         UPI
       </span>
       <span className="w-5 h-5 rounded-full bg-[#5f259f] border border-white/80 flex items-center justify-center text-[9px] font-bold text-white">
@@ -86,10 +86,16 @@ export function CartDrawer() {
   const [isProcessing, setIsProcessing] = useState(false);
   const [checkoutError, setCheckoutError] =
     useState<CheckoutErrorState | null>(null);
+  const attemptRef = useRef<{ signature: string; key: string } | null>(null);
+
+  const handleCloseCart = () => {
+    if (isProcessing) return;
+    setCheckoutError(null);
+    closeCart();
+  };
 
   useEffect(() => {
     if (!isCartOpen) {
-      setCheckoutError(null);
       return;
     }
 
@@ -101,6 +107,7 @@ export function CartDrawer() {
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !isProcessing) {
+        setCheckoutError(null);
         closeCart();
       }
     };
@@ -117,6 +124,18 @@ export function CartDrawer() {
 
   const returnToWithCart = `${pathname || "/"}?openCart=1`;
 
+  const getIdempotencyKey = (signature: string): string => {
+    if (attemptRef.current && attemptRef.current.signature === signature) {
+      return attemptRef.current.key;
+    }
+    const nextKey =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? `chk_${crypto.randomUUID()}`
+        : `chk_${Date.now()}_${Math.random().toString(36).slice(2, 12)}`;
+    attemptRef.current = { signature, key: nextKey };
+    return nextKey;
+  };
+
   const handleCheckoutClick = async () => {
     setCheckoutError(null);
 
@@ -132,15 +151,26 @@ export function CartDrawer() {
       payloadItems.push(normalized);
     }
 
+    const requestSignature = JSON.stringify({
+      items: payloadItems,
+      orderNote,
+      expectedTotalPaise: subtotalPaise,
+    });
+    const idempotencyKey = getIdempotencyKey(requestSignature);
+
     setIsProcessing(true);
 
     try {
       const createRes = await fetch("/api/razorpay/create-order", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": idempotencyKey,
+        },
         body: JSON.stringify({
           items: payloadItems,
           orderNote,
+          expectedTotalPaise: subtotalPaise,
         }),
       });
 
@@ -168,6 +198,12 @@ export function CartDrawer() {
       }
 
       if (!createRes.ok) {
+        if (
+          createData.code === "ORDER_ATTEMPT_CLOSED" ||
+          createData.code === "IDEMPOTENCY_KEY_CONFLICT"
+        ) {
+          attemptRef.current = null;
+        }
         setCheckoutError({
           message: createData.error ?? "Unable to start checkout right now.",
           code: createData.code,
@@ -248,6 +284,7 @@ export function CartDrawer() {
               return;
             }
 
+            attemptRef.current = null;
             clearCart();
             setIsProcessing(false);
             closeCart();
@@ -288,9 +325,7 @@ export function CartDrawer() {
       role="dialog"
       aria-modal="true"
       aria-label="Your Cart"
-      onClick={() => {
-        if (!isProcessing) closeCart();
-      }}
+      onClick={handleCloseCart}
       className="fixed inset-0 z-[110] bg-black/50 flex justify-end"
     >
       <aside
@@ -310,7 +345,7 @@ export function CartDrawer() {
 
           <button
             type="button"
-            onClick={closeCart}
+            onClick={handleCloseCart}
             disabled={isProcessing}
             aria-label="Close cart"
             className="p-1.5 -mr-1.5 text-white/85 hover:text-white transition-colors cursor-pointer disabled:opacity-50"
@@ -521,7 +556,7 @@ export function CartDrawer() {
               </div>
 
               <p className="font-mulish text-[10px] uppercase tracking-[0.08em] text-neutral-500 text-right">
-                Shipping &amp; taxes calculated at checkout
+                Free shipping across India &middot; Taxes included
               </p>
 
               <button
