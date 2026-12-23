@@ -72,6 +72,7 @@ export interface OrderRow {
   customer_phone: string;
   shipping_address: ShippingAddressSnapshot;
   order_note: string;
+  idempotency_key: string | null;
   subtotal_paise: number;
   shipping_paise: number;
   total_paise: number;

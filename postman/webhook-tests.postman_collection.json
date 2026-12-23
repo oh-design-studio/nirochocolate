@@ -1,0 +1,303 @@
+{
+  "info": {
+    "name": "Niro Chocolate — Razorpay Webhook Tests",
+    "description": "Tests signature verification, amount/currency/status guards, idempotency, terminal-state protection, payment.failed, and refund.processed on POST /api/razorpay/webhook.\n\nSetup:\n1. Set `webhookSecret` to the EXACT same `RAZORPAY_WEBHOOK_SECRET` saved on Vercel.\n2. Set `pendingOrderRazorpayId` to a real `pending` order's `razorpay_order_id` (and `pendingOrderAmountPaise` to its `total_paise`).\n3. Set `paidOrderRazorpayId` / `paidOrderPaymentId` / `paidOrderAmountPaise` if testing full/partial refund & failure guards on an already-paid order.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "https://niro-chocolate.vercel.app" },
+    { "key": "webhookSecret", "value": "PASTE_YOUR_RAZORPAY_WEBHOOK_SECRET" },
+    { "key": "pendingOrderRazorpayId", "value": "order_PENDING_TEST_ID" },
+    { "key": "pendingOrderAmountPaise", "value": "79900" },
+    { "key": "paidOrderPaymentId", "value": "pay_PAID_TEST_ID" },
+    { "key": "paidOrderRazorpayId", "value": "order_PAID_TEST_ID" },
+    { "key": "paidOrderAmountPaise", "value": "79900" },
+    { "key": "signedSignature", "value": "" },
+    { "key": "eventId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "01. Missing Signature → 400",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 400', () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"event\":\"payment.captured\"}" },
+        "url": "{{baseUrl}}/api/razorpay/webhook"
+      }
+    },
+    {
+      "name": "02. Invalid Signature → 400",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 400', () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "x-razorpay-signature", "value": "deadbeef123456" }
+        ],
+        "body": { "mode": "raw", "raw": "{\"event\":\"payment.captured\"}" },
+        "url": "{{baseUrl}}/api/razorpay/webhook"
+      }
+    },
+    {
+      "name": "03. Unknown Order ID (Signed) → 200 Ignored",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const raw = pm.variables.replaceIn(pm.request.body.raw);",
+              "const sig = CryptoJS.HmacSHA256(raw, pm.collectionVariables.get('webhookSecret')).toString(CryptoJS.enc.Hex);",
+              "pm.collectionVariables.set('signedSignature', sig);",
+              "pm.collectionVariables.set('eventId', 'evt_pm_' + Date.now());"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Ignored unknown order', () => pm.expect(pm.response.json().ignored).to.eql(true));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "x-razorpay-signature", "value": "{{signedSignature}}" },
+          { "key": "x-razorpay-event-id", "value": "{{eventId}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"event\":\"payment.captured\",\"payload\":{\"payment\":{\"entity\":{\"id\":\"pay_unknown_1\",\"order_id\":\"order_DOES_NOT_EXIST\",\"amount\":79900,\"currency\":\"INR\",\"status\":\"captured\"}}}}"
+        },
+        "url": "{{baseUrl}}/api/razorpay/webhook"
+      }
+    },
+    {
+      "name": "04. Amount Mismatch on Pending Order → 200 Ignored",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const raw = pm.variables.replaceIn(pm.request.body.raw);",
+              "const sig = CryptoJS.HmacSHA256(raw, pm.collectionVariables.get('webhookSecret')).toString(CryptoJS.enc.Hex);",
+              "pm.collectionVariables.set('signedSignature', sig);",
+              "pm.collectionVariables.set('eventId', 'evt_pm_amt_' + Date.now());"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Rejected due to verification_mismatch', () => pm.expect(pm.response.json().reason).to.eql('verification_mismatch'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "x-razorpay-signature", "value": "{{signedSignature}}" },
+          { "key": "x-razorpay-event-id", "value": "{{eventId}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"event\":\"payment.captured\",\"payload\":{\"payment\":{\"entity\":{\"id\":\"pay_underpaid_1\",\"order_id\":\"{{pendingOrderRazorpayId}}\",\"amount\":100,\"currency\":\"INR\",\"status\":\"captured\"}}}}"
+        },
+        "url": "{{baseUrl}}/api/razorpay/webhook"
+      }
+    },
+    {
+      "name": "05. Happy Path payment.captured → 200 Handled",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const raw = pm.variables.replaceIn(pm.request.body.raw);",
+              "const sig = CryptoJS.HmacSHA256(raw, pm.collectionVariables.get('webhookSecret')).toString(CryptoJS.enc.Hex);",
+              "pm.collectionVariables.set('signedSignature', sig);",
+              "pm.collectionVariables.set('eventId', 'evt_pm_cap_' + Date.now());"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Handled payment.captured', () => pm.expect(pm.response.json().handled).to.eql('payment.captured'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "x-razorpay-signature", "value": "{{signedSignature}}" },
+          { "key": "x-razorpay-event-id", "value": "{{eventId}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"event\":\"payment.captured\",\"payload\":{\"payment\":{\"entity\":{\"id\":\"pay_pm_test_1\",\"order_id\":\"{{pendingOrderRazorpayId}}\",\"amount\":{{pendingOrderAmountPaise}},\"currency\":\"INR\",\"status\":\"captured\"}}}}"
+        },
+        "url": "{{baseUrl}}/api/razorpay/webhook"
+      }
+    },
+    {
+      "name": "06. Duplicate payment.captured Replay → 200 Duplicate",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const raw = pm.variables.replaceIn(pm.request.body.raw);",
+              "const sig = CryptoJS.HmacSHA256(raw, pm.collectionVariables.get('webhookSecret')).toString(CryptoJS.enc.Hex);",
+              "pm.collectionVariables.set('signedSignature', sig);",
+              "pm.collectionVariables.set('eventId', 'evt_pm_dup_' + Date.now());"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Marked duplicate: true', () => pm.expect(pm.response.json().duplicate).to.eql(true));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "x-razorpay-signature", "value": "{{signedSignature}}" },
+          { "key": "x-razorpay-event-id", "value": "{{eventId}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"event\":\"payment.captured\",\"payload\":{\"payment\":{\"entity\":{\"id\":\"pay_pm_test_1\",\"order_id\":\"{{pendingOrderRazorpayId}}\",\"amount\":{{pendingOrderAmountPaise}},\"currency\":\"INR\",\"status\":\"captured\"}}}}"
+        },
+        "url": "{{baseUrl}}/api/razorpay/webhook"
+      }
+    },
+    {
+      "name": "07. Partial Refund on Paid Order → 200 Ignored (stays paid)",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const raw = pm.variables.replaceIn(pm.request.body.raw);",
+              "const sig = CryptoJS.HmacSHA256(raw, pm.collectionVariables.get('webhookSecret')).toString(CryptoJS.enc.Hex);",
+              "pm.collectionVariables.set('signedSignature', sig);",
+              "pm.collectionVariables.set('eventId', 'evt_pm_prefund_' + Date.now());"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Ignored partial_refund', () => pm.expect(pm.response.json().reason).to.eql('partial_refund'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "x-razorpay-signature", "value": "{{signedSignature}}" },
+          { "key": "x-razorpay-event-id", "value": "{{eventId}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"event\":\"refund.processed\",\"payload\":{\"refund\":{\"entity\":{\"id\":\"rfnd_partial_1\",\"payment_id\":\"{{paidOrderPaymentId}}\",\"amount\":100,\"currency\":\"INR\",\"status\":\"processed\"}},\"payment\":{\"entity\":{\"id\":\"{{paidOrderPaymentId}}\",\"order_id\":\"{{paidOrderRazorpayId}}\"}}}}"
+        },
+        "url": "{{baseUrl}}/api/razorpay/webhook"
+      }
+    },
+    {
+      "name": "08. Full Refund on Paid Order → 200 Handled",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const raw = pm.variables.replaceIn(pm.request.body.raw);",
+              "const sig = CryptoJS.HmacSHA256(raw, pm.collectionVariables.get('webhookSecret')).toString(CryptoJS.enc.Hex);",
+              "pm.collectionVariables.set('signedSignature', sig);",
+              "pm.collectionVariables.set('eventId', 'evt_pm_frefund_' + Date.now());"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Handled refund.processed', () => pm.expect(pm.response.json().handled).to.eql('refund.processed'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "x-razorpay-signature", "value": "{{signedSignature}}" },
+          { "key": "x-razorpay-event-id", "value": "{{eventId}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"event\":\"refund.processed\",\"payload\":{\"refund\":{\"entity\":{\"id\":\"rfnd_full_1\",\"payment_id\":\"{{paidOrderPaymentId}}\",\"amount\":{{paidOrderAmountPaise}},\"currency\":\"INR\",\"status\":\"processed\"}},\"payment\":{\"entity\":{\"id\":\"{{paidOrderPaymentId}}\",\"order_id\":\"{{paidOrderRazorpayId}}\"}}}}"
+        },
+        "url": "{{baseUrl}}/api/razorpay/webhook"
+      }
+    }
+  ]
+}

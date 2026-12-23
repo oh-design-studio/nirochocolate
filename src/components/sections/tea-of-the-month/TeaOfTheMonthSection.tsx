@@ -7,6 +7,12 @@ import {
   formatPaiseToInr,
   useCart,
 } from "@/components/providers/cart-provider";
+import {
+  TEA_OF_THE_MONTH_FORMATS,
+  TEA_OF_THE_MONTH_LENGTHS,
+  TEA_OF_THE_MONTH_POUCHES,
+  TEA_OF_THE_MONTH_TASTES,
+} from "@/lib/pricing";
 
 const GALLERY_IMAGES = [
   {
@@ -19,30 +25,10 @@ const GALLERY_IMAGES = [
   },
 ];
 
-const GIFT_LENGTH_OPTIONS = [
-  { label: "One Month", months: 1, basePaise: 150000 },
-  { label: "Three Months", months: 3, basePaise: 420000 },
-  { label: "Six Months", months: 6, basePaise: 810000 },
-  { label: "Twelve Months", months: 12, basePaise: 1560000 },
-  { label: "The Tea Master's Year", months: 12, basePaise: 2100000 },
-] as const;
-
-const POUCH_OPTIONS = [
-  { label: "One Pouch", multiplier: 1 },
-  { label: "Two Pouches", multiplier: 2 },
-] as const;
-
-const FORMAT_OPTIONS = [
-  "Biodegradable Silk Sachets",
-  "Loose Leaf",
-] as const;
-
-const TASTE_OPTIONS = [
-  "Classic",
-  "Modern",
-  "A Little of Both",
-  "Let Them Choose",
-] as const;
+const GIFT_LENGTH_OPTIONS = TEA_OF_THE_MONTH_LENGTHS;
+const POUCH_OPTIONS = TEA_OF_THE_MONTH_POUCHES;
+const FORMAT_OPTIONS = TEA_OF_THE_MONTH_FORMATS;
+const TASTE_OPTIONS = TEA_OF_THE_MONTH_TASTES;
 
 /** Interactive subscription configurator for Jenwey Tea of the Month Club. */
 export function TeaOfTheMonthSection() {

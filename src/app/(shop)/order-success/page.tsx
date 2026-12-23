@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { io } from "next/cache";
 import { redirect } from "next/navigation";
-import { CheckCircle2 } from "lucide-react";
+import { AlertCircle, CheckCircle2, Clock, XCircle } from "lucide-react";
 import { Navbar } from "@/components/navbar";
 import { FooterSection } from "@/components/sections/FooterSection";
 import { FloatingActionButtons } from "@/components/floating-action-buttons";
@@ -90,19 +90,58 @@ async function OrderSuccessContent({
     );
   }
 
+  const statusMeta = {
+    paid: {
+      eyebrow: "Payment Confirmed",
+      heading: "Thank You for Your Order",
+      totalLabel: "Total Paid",
+      icon: (
+        <CheckCircle2
+          className="w-12 h-12 text-emerald-700"
+          strokeWidth={1.5}
+        />
+      ),
+    },
+    pending: {
+      eyebrow: "Awaiting Payment Confirmation",
+      heading: "Your Order Is Pending",
+      totalLabel: "Amount Due",
+      icon: <Clock className="w-12 h-12 text-amber-600" strokeWidth={1.5} />,
+    },
+    failed: {
+      eyebrow: "Payment Failed",
+      heading: "Payment Did Not Complete",
+      totalLabel: "Order Total",
+      icon: <XCircle className="w-12 h-12 text-red-600" strokeWidth={1.5} />,
+    },
+    cancelled: {
+      eyebrow: "Order Cancelled",
+      heading: "This Order Was Cancelled",
+      totalLabel: "Order Total",
+      icon: (
+        <AlertCircle className="w-12 h-12 text-neutral-500" strokeWidth={1.5} />
+      ),
+    },
+    refunded: {
+      eyebrow: "Payment Refunded",
+      heading: "Your Order Was Refunded",
+      totalLabel: "Refunded Amount",
+      icon: (
+        <AlertCircle className="w-12 h-12 text-sky-700" strokeWidth={1.5} />
+      ),
+    },
+  }[order.status];
+
   return (
     <section className="relative z-20 w-full flex-1 bg-[#F6F4EF] text-neutral-900 py-14 sm:py-20 px-4 sm:px-6 lg:px-12">
       <div className="max-w-[740px] mx-auto bg-white border border-neutral-200 p-6 sm:p-10 space-y-7">
         <div className="flex flex-col items-center text-center gap-3 pb-6 border-b border-neutral-200">
-          <CheckCircle2
-            className="w-12 h-12 text-emerald-700"
-            strokeWidth={1.5}
-          />
+          {statusMeta.icon}
           <p className="font-mulish text-[11px] uppercase tracking-[0.16em] text-neutral-500">
-            {order.status === "paid" ? "Payment Confirmed" : "Order Received"}
+            {statusMeta.eyebrow}
           </p>
           <h1 className="font-serif text-3xl sm:text-4xl font-normal text-neutral-900">
-            Thank You for Your Order
+            {statusMeta.heading}
           </h1>
           <p className="font-mulish text-sm text-neutral-600">
             Order{" "}
@@ -159,7 +198,7 @@ async function OrderSuccessContent({
               </span>
             </div>
             <div className="flex justify-between font-semibold text-neutral-900 text-base pt-2 border-t border-neutral-200">
-              <span>Total Paid</span>
+              <span>{statusMeta.totalLabel}</span>
               <span>{formatPaise(order.total_paise)}</span>
             </div>
           </div>
