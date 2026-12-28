@@ -43,7 +43,7 @@ export function TeaOfTheMonthSection() {
   const [quantity, setQuantity] = useState(1);
   const [isWishlisted, setIsWishlisted] = useState(false);
   const [notice, setNotice] = useState<{
-    type: "error" | "info";
+    type: "error";
     text: string;
   } | null>(null);
 
@@ -467,11 +467,8 @@ export function TeaOfTheMonthSection() {
 
               {notice && (
                 <p
-                  className={`font-mulish text-xs px-3.5 py-2.5 border ${
-                    notice.type === "error"
-                      ? "text-red-800 bg-red-50 border-red-200"
-                      : "text-emerald-800 bg-emerald-50 border-emerald-200"
-                  }`}
+                  role="alert"
+                  className="font-mulish text-xs px-3.5 py-2.5 border text-red-800 bg-red-50 border-red-200"
                 >
                   {notice.text}
                 </p>

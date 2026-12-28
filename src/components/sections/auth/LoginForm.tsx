@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Eye, EyeOff, Loader2 } from "lucide-react";
+import { useToast } from "@/components/providers/toast-provider";
 import { isSupabaseConfigured } from "@/lib/env";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
@@ -12,6 +13,7 @@ type AuthMode = "login" | "signup" | "forgot" | "update-password";
 /** Minimalist full-screen authentication form (Email & Password, no social providers). */
 export function LoginForm() {
   const router = useRouter();
+  const toast = useToast();
   const searchParams = useSearchParams();
   const rawMode = searchParams.get("mode");
   const rawNext = searchParams.get("next");
@@ -33,22 +35,12 @@ export function LoginForm() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isRedirecting, setIsRedirecting] = useState(false);
   const [redirectMessage, setRedirectMessage] = useState("Redirecting...");
-  const [status, setStatus] = useState<{
-    type: "error" | "success";
-    message: string;
-  } | null>(
+  const shouldResetOnHideRef = useRef(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(
     rawError === "auth_link_invalid"
-      ? {
-          type: "error",
-          message:
-            "That verification or reset link has expired or is invalid. Please request a new one.",
-        }
+      ? "That verification or reset link has expired or is invalid. Please request a new one."
       : rawError === "supabase_unconfigured"
-        ? {
-            type: "error",
-            message:
-              "Authentication is not active yet — add your Supabase keys to .env.local.",
-          }
+        ? "Authentication is not active yet — add your Supabase keys to .env.local."
         : null
   );
 
@@ -58,11 +50,29 @@ export function LoginForm() {
     }
   }, [rawMode]);
 
+  // Next.js cacheComponents preserves routes inside React <Activity> across navigations.
+  // Reset transient redirect/submit state and passwords when /login is hidden or unmounted.
+  useLayoutEffect(() => {
+    return () => {
+      if (shouldResetOnHideRef.current) {
+        shouldResetOnHideRef.current = false;
+        setIsRedirecting(false);
+        setIsSubmitting(false);
+        setRedirectMessage("Redirecting...");
+        setPassword("");
+        setConfirmPassword("");
+        setShowPassword(false);
+        setShowConfirmPassword(false);
+        setErrorMessage(null);
+      }
+    };
+  }, []);
+
   const switchMode = (nextMode: AuthMode) => {
     setMode(nextMode);
     setShowPassword(false);
     setShowConfirmPassword(false);
-    setStatus(null);
+    setErrorMessage(null);
   };
 
   const handleClose = () => {
@@ -75,36 +85,28 @@ export function LoginForm() {
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
-    setStatus(null);
+    setErrorMessage(null);
 
     const trimmedEmail = email.trim();
     if (mode !== "update-password" && !trimmedEmail) {
-      setStatus({ type: "error", message: "Please enter your email address." });
+      setErrorMessage("Please enter your email address.");
       return;
     }
 
     if (mode !== "forgot" && password.length < 6) {
-      setStatus({
-        type: "error",
-        message: "Password must be at least 6 characters.",
-      });
+      setErrorMessage("Password must be at least 6 characters.");
       return;
     }
 
     if (mode === "update-password" && password !== confirmPassword) {
-      setStatus({
-        type: "error",
-        message: "Passwords do not match.",
-      });
+      setErrorMessage("Passwords do not match.");
       return;
     }
 
     if (!isSupabaseConfigured()) {
-      setStatus({
-        type: "error",
-        message:
-          "Authentication is not active yet — add your Supabase keys to .env.local to enable live sign in.",
-      });
+      setErrorMessage(
+        "Authentication is not active yet — add your Supabase keys to .env.local to enable live sign in."
+      );
       return;
     }
 
@@ -119,10 +121,11 @@ export function LoginForm() {
           password,
         });
         if (error) {
-          setStatus({ type: "error", message: error.message });
+          setErrorMessage(error.message);
           return;
         }
         redirecting = true;
+        shouldResetOnHideRef.current = true;
         setRedirectMessage("Signed in! Redirecting you back...");
         setIsRedirecting(true);
         router.push(safeNext);
@@ -142,22 +145,22 @@ export function LoginForm() {
           },
         });
         if (error) {
-          setStatus({ type: "error", message: error.message });
+          setErrorMessage(error.message);
           return;
         }
         if (data.session) {
           redirecting = true;
+          shouldResetOnHideRef.current = true;
           setRedirectMessage("Account created! Redirecting...");
           setIsRedirecting(true);
           router.push(safeNext);
           router.refresh();
           return;
         }
-        setStatus({
-          type: "success",
-          message:
-            "Account created. Please check your inbox and click the confirmation link to activate your account.",
-        });
+        toast.success(
+          "Account created. Please check your inbox and click the confirmation link to activate your account.",
+          { duration: 7000 }
+        );
         return;
       }
 
@@ -170,39 +173,35 @@ export function LoginForm() {
           { redirectTo }
         );
         if (error) {
-          setStatus({ type: "error", message: error.message });
+          setErrorMessage(error.message);
           return;
         }
-        setStatus({
-          type: "success",
-          message: "Password reset instructions have been sent to your email.",
-        });
+        toast.success(
+          "Password reset instructions have been sent to your email.",
+          { duration: 7000 }
+        );
         return;
       }
 
       const { error } = await supabase.auth.updateUser({ password });
       if (error) {
-        setStatus({ type: "error", message: error.message });
+        setErrorMessage(error.message);
         return;
       }
       redirecting = true;
+      shouldResetOnHideRef.current = true;
       setRedirectMessage(
         "Password updated! Redirecting to your account..."
       );
       setIsRedirecting(true);
-      setStatus({
-        type: "success",
-        message: "Password updated successfully. Redirecting to your account...",
-      });
+      toast.success("Password updated successfully.");
       router.push("/account");
       router.refresh();
     } catch {
       redirecting = false;
+      shouldResetOnHideRef.current = false;
       setIsRedirecting(false);
-      setStatus({
-        type: "error",
-        message: "Something went wrong. Please try again.",
-      });
+      setErrorMessage("Something went wrong. Please try again.");
     } finally {
       if (!redirecting) {
         setIsSubmitting(false);
@@ -395,15 +394,12 @@ export function LoginForm() {
             </div>
           )}
 
-          {status && (
+          {errorMessage && (
             <p
-              className={`font-mulish text-xs px-3 py-2.5 mb-4 border ${
-                status.type === "error"
-                  ? "text-red-800 bg-red-50 border-red-200"
-                  : "text-emerald-800 bg-emerald-50 border-emerald-200"
-              }`}
+              role="alert"
+              className="font-mulish text-xs px-3 py-2.5 mb-4 border text-red-800 bg-red-50 border-red-200"
             >
-              {status.message}
+              {errorMessage}
             </p>
           )}
 
