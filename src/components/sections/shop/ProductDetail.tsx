@@ -23,7 +23,6 @@ export function ProductDetail({ product }: ProductDetailProps) {
   const [openSection, setOpenSection] = useState<AccordionKey | null>(
     "storage"
   );
-  const [cartNotice, setCartNotice] = useState<string | null>(null);
   const [activeSlide, setActiveSlide] = useState(0);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const sliderRef = useRef<HTMLDivElement>(null);
@@ -132,7 +131,6 @@ export function ProductDetail({ product }: ProductDetailProps) {
         quantity,
       },
     });
-    setCartNotice(null);
   };
 
   const handleBuyNow = () => {
@@ -151,7 +149,6 @@ export function ProductDetail({ product }: ProductDetailProps) {
         quantity,
       },
     });
-    setCartNotice(null);
   };
 
   return (
@@ -337,12 +334,6 @@ export function ProductDetail({ product }: ProductDetailProps) {
               >
                 Buy Now
               </button>
-
-              {cartNotice && (
-                <p className="font-mulish text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 px-3.5 py-2.5">
-                  {cartNotice}
-                </p>
-              )}
             </div>
 
             {/* Product Description */}

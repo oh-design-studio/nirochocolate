@@ -3,6 +3,7 @@ import { Playfair_Display, Inter, Libre_Baskerville, Mulish } from "next/font/go
 import { SmoothScroll } from "@/components/providers/smooth-scroll";
 import { AuthProvider } from "@/components/providers/auth-provider";
 import { CartProvider } from "@/components/providers/cart-provider";
+import { ToastProvider } from "@/components/providers/toast-provider";
 import { CartDrawer } from "@/components/cart-drawer";
 import { getInitialAuthUser } from "@/lib/supabase/auth";
 import "./globals.css";
@@ -54,12 +55,14 @@ export default function RootLayout({
       className={`${playfair.variable} ${inter.variable} ${libreBaskerville.variable} ${mulish.variable} antialiased dark`}
     >
       <body className="font-sans min-h-screen flex flex-col bg-[#131313] text-[#f5f5f5] antialiased">
-        <AuthProvider initialUserPromise={initialUserPromise}>
-          <CartProvider>
-            <SmoothScroll>{children}</SmoothScroll>
-            <CartDrawer />
-          </CartProvider>
-        </AuthProvider>
+        <ToastProvider>
+          <AuthProvider initialUserPromise={initialUserPromise}>
+            <CartProvider>
+              <SmoothScroll>{children}</SmoothScroll>
+              <CartDrawer />
+            </CartProvider>
+          </AuthProvider>
+        </ToastProvider>
       </body>
     </html>
   );

@@ -14,10 +14,10 @@ const PRIMARY_LINKS = [
   { label: "ABOUT US", href: "/about-us" },
   { label: "LISA'S JOURNAL", href: "/journal" },
   { label: "TEA OF THE MONTH", href: "/tea-of-the-month" },
-  { label: "HOSPITALITY", href: "#hospitality" },
+  // { label: "HOSPITALITY", href: "#hospitality" },
   { label: "CONTACT US", href: "/contact-us" },
-  { label: "COLLECTIONS", href: "#collections" },
-  { label: "CORPORATE GIFTING", href: "#corporate-gifting" },
+  // { label: "COLLECTIONS", href: "#collections" },
+  // { label: "CORPORATE GIFTING", href: "#corporate-gifting" },
   { label: "GIFT CARD", href: "/gift-card" },
 ];
 

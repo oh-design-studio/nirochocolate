@@ -1,27 +1,137 @@
 "use client";
 
-import React, { Suspense, useState } from "react";
+import React, { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { Loader2, LogOut, User } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "cn";
 import { HamburgerIcon, CartIcon, Logo } from "@/components/icons";
 import { MenuOverlay } from "@/components/menu-overlay";
 import { useCart } from "@/components/providers/cart-provider";
 import { useAuthUser } from "@/components/providers/auth-provider";
+import { isSupabaseConfigured } from "@/lib/env";
+import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 function NavAuthLink() {
   const user = useAuthUser();
+  const [isOpen, setIsOpen] = useState(false);
+  const [isSigningOut, setIsSigningOut] = useState(false);
+  const dropdownRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (
+        dropdownRef.current &&
+        !dropdownRef.current.contains(event.target as Node)
+      ) {
+        setIsOpen(false);
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setIsOpen(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handleOutsideClick);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isOpen]);
+
+  const handleSignOut = async () => {
+    setIsSigningOut(true);
+    try {
+      if (isSupabaseConfigured()) {
+        const supabase = createSupabaseBrowserClient();
+        await supabase.auth.signOut();
+      }
+      // Full reload clears all client-side route state preserved by Next.js <Activity>
+      window.location.href = "/";
+    } catch {
+      setIsSigningOut(false);
+    }
+  };
+
+  if (!user) {
+    return (
+      <Link
+        href="/login"
+        className={cn(
+          buttonVariants({ variant: "ghost" }),
+          "font-heading text-[10px] sm:text-[11px] xl:text-[12px] font-medium tracking-[0.06em] text-[#ffffff] hover:text-white hover:bg-white/5 px-2 sm:px-2.5 py-1 sm:py-1.5 h-auto uppercase mt-1.5 sm:mt-2"
+        )}
+      >
+        LOG IN
+      </Link>
+    );
+  }
 
   return (
-    <Link
-      href={user ? "/account" : "/login"}
-      className={cn(
-        buttonVariants({ variant: "ghost" }),
-        "font-heading text-[10px] sm:text-[11px] xl:text-[12px] font-medium tracking-[0.06em] text-[#ffffff] hover:text-white hover:bg-white/5 px-2 sm:px-2.5 py-1 sm:py-1.5 h-auto uppercase mt-1.5 sm:mt-2"
+    <div ref={dropdownRef} className="relative mt-1.5 sm:mt-2">
+      <button
+        type="button"
+        onClick={() => setIsOpen((prev) => !prev)}
+        aria-expanded={isOpen}
+        aria-haspopup="menu"
+        className={cn(
+          buttonVariants({ variant: "ghost" }),
+          "font-heading text-[10px] sm:text-[11px] xl:text-[12px] font-medium tracking-[0.06em] text-[#ffffff] hover:text-white hover:bg-white/5 px-2 sm:px-2.5 py-1 sm:py-1.5 h-auto uppercase cursor-pointer"
+        )}
+      >
+        ACCOUNT
+      </button>
+
+      {isOpen && (
+        <div
+          role="menu"
+          className="absolute right-0 top-full mt-2 z-50 w-52 bg-[#181818] border border-white/15 shadow-[0_14px_36px_rgba(0,0,0,0.45)] py-1.5 animate-in fade-in slide-in-from-top-1 duration-150"
+        >
+          {user.email && (
+            <div className="px-3.5 py-2 border-b border-white/10">
+              <p className="font-mulish text-[10px] uppercase tracking-[0.1em] text-white/45">
+                Signed in as
+              </p>
+              <p className="font-mulish text-xs text-[#F6F4EF] truncate mt-0.5">
+                {user.email}
+              </p>
+            </div>
+          )}
+
+          <Link
+            href="/account"
+            role="menuitem"
+            onClick={() => setIsOpen(false)}
+            className="w-full px-3.5 py-2.5 font-mulish text-xs text-[#F6F4EF] hover:bg-white/5 flex items-center gap-2.5 transition-colors"
+          >
+            <User className="w-3.5 h-3.5 text-[#D8B97E]" strokeWidth={1.8} />
+            <span>My Account</span>
+          </Link>
+
+          <div className="my-1 border-t border-white/10" />
+
+          <button
+            type="button"
+            role="menuitem"
+            onClick={handleSignOut}
+            disabled={isSigningOut}
+            className="w-full px-3.5 py-2.5 font-mulish text-xs text-[#F6F4EF]/90 hover:text-red-300 hover:bg-white/5 flex items-center gap-2.5 transition-colors cursor-pointer disabled:opacity-60 text-left"
+          >
+            {isSigningOut ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" strokeWidth={2} />
+            ) : (
+              <LogOut className="w-3.5 h-3.5" strokeWidth={1.8} />
+            )}
+            <span>{isSigningOut ? "Signing out..." : "Sign Out"}</span>
+          </button>
+        </div>
       )}
-    >
-      {user ? "ACCOUNT" : "LOG IN"}
-    </Link>
+    </div>
   );
 }
 
@@ -31,10 +141,10 @@ export function Navbar() {
 
   const navLinks = [
     { label: "SHOP", href: "/shop" },
-    { label: "COLLECTIONS", href: "#collections" },
+    // { label: "COLLECTIONS", href: "#collections" },
     { label: "TEA OF THE MONTH", href: "/tea-of-the-month" },
-    { label: "HOSPITALITY", href: "#hospitality" },
-    { label: "FOOD ATELIER", href: "#food-atelier" },
+    // { label: "HOSPITALITY", href: "#hospitality" },
+    // { label: "FOOD ATELIER", href: "#food-atelier" },
   ];
 
   return (

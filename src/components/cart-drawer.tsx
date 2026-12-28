@@ -587,11 +587,11 @@ export function CartDrawer() {
                 {paidInOtherTabMessage && (
                   <div
                     role="status"
-                    className="w-full max-w-[320px] rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-left space-y-2.5 mb-2"
+                    className="w-full max-w-[320px] rounded-xl border border-[#C9A96E]/60 bg-[#F6F4EF] p-4 text-left space-y-2.5 mb-2"
                   >
                     <div className="flex items-start gap-2.5">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
-                      <p className="font-mulish text-xs text-emerald-950 leading-relaxed">
+                      <CheckCircle2 className="w-4 h-4 text-[#181818] shrink-0 mt-0.5" />
+                      <p className="font-mulish text-xs text-neutral-900 leading-relaxed">
                         {paidInOtherTabMessage}
                       </p>
                     </div>
@@ -602,14 +602,14 @@ export function CartDrawer() {
                           dismissPaidInOtherTabMessage();
                           closeCart();
                         }}
-                        className="font-mulish text-[11px] uppercase tracking-[0.1em] font-semibold text-emerald-900 underline underline-offset-2 hover:text-emerald-700"
+                        className="font-mulish text-[11px] uppercase tracking-[0.1em] font-semibold text-neutral-900 underline underline-offset-2 hover:text-neutral-600"
                       >
                         View My Orders
                       </Link>
                       <button
                         type="button"
                         onClick={dismissPaidInOtherTabMessage}
-                        className="font-mulish text-[11px] text-emerald-700 hover:text-emerald-950 cursor-pointer"
+                        className="font-mulish text-[11px] text-neutral-600 hover:text-neutral-950 cursor-pointer"
                       >
                         Dismiss
                       </button>
