@@ -302,6 +302,10 @@ export function AccountDashboard({
                     value={phone}
                     onChange={setPhone}
                   />
+                  <p className="mt-1 font-mulish text-[11px] text-neutral-500">
+                    Your account contact &mdash; used for digital orders and to
+                    prefill new addresses.
+                  </p>
                 </div>
 
                 <div>
@@ -431,6 +435,9 @@ export function AccountDashboard({
                         required
                         defaultValue={editingAddress?.phone ?? phone}
                       />
+                      <p className="mt-1 font-mulish text-[11px] text-neutral-500">
+                        Courier contact for this delivery address.
+                      </p>
                     </div>
 
                     <div className="sm:col-span-2">

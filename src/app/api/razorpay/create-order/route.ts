@@ -329,8 +329,15 @@ export async function POST(request: Request) {
         code: "PRICE_CHANGED",
         expectedTotalPaise,
         serverTotalPaise: summary.totalPaise,
+        updatedItems: summary.items
+          .filter((item) => item.item_type === "product")
+          .map((item) => ({
+            itemType: item.item_type,
+            slug: item.product_slug,
+            unitPricePaise: item.unit_price_paise,
+          })),
         error:
-          "Product pricing was updated. Please review your refreshed cart total and try again.",
+          "Product pricing was updated. Your cart has been refreshed — please review the new total and try again.",
       },
       { status: 409 }
     );
