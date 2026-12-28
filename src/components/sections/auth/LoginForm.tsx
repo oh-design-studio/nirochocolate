@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { isSupabaseConfigured } from "@/lib/env";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
@@ -31,6 +31,8 @@ export function LoginForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isRedirecting, setIsRedirecting] = useState(false);
+  const [redirectMessage, setRedirectMessage] = useState("Redirecting...");
   const [status, setStatus] = useState<{
     type: "error" | "success";
     message: string;
@@ -107,6 +109,7 @@ export function LoginForm() {
     }
 
     setIsSubmitting(true);
+    let redirecting = false;
     try {
       const supabase = createSupabaseBrowserClient();
 
@@ -119,6 +122,9 @@ export function LoginForm() {
           setStatus({ type: "error", message: error.message });
           return;
         }
+        redirecting = true;
+        setRedirectMessage("Signed in! Redirecting you back...");
+        setIsRedirecting(true);
         router.push(safeNext);
         router.refresh();
         return;
@@ -140,6 +146,9 @@ export function LoginForm() {
           return;
         }
         if (data.session) {
+          redirecting = true;
+          setRedirectMessage("Account created! Redirecting...");
+          setIsRedirecting(true);
           router.push(safeNext);
           router.refresh();
           return;
@@ -176,6 +185,11 @@ export function LoginForm() {
         setStatus({ type: "error", message: error.message });
         return;
       }
+      redirecting = true;
+      setRedirectMessage(
+        "Password updated! Redirecting to your account..."
+      );
+      setIsRedirecting(true);
       setStatus({
         type: "success",
         message: "Password updated successfully. Redirecting to your account...",
@@ -183,12 +197,16 @@ export function LoginForm() {
       router.push("/account");
       router.refresh();
     } catch {
+      redirecting = false;
+      setIsRedirecting(false);
       setStatus({
         type: "error",
         message: "Something went wrong. Please try again.",
       });
     } finally {
-      setIsSubmitting(false);
+      if (!redirecting) {
+        setIsSubmitting(false);
+      }
     }
   };
 
@@ -391,10 +409,19 @@ export function LoginForm() {
 
           <button
             type="submit"
-            disabled={isSubmitting}
-            className="w-full h-11 bg-[#5d516b] hover:bg-[#4a4056] disabled:opacity-60 text-white font-mulish text-xs sm:text-[13px] tracking-wide transition-colors cursor-pointer mt-1"
+            disabled={isSubmitting || isRedirecting}
+            className="w-full h-11 bg-[#5d516b] hover:bg-[#4a4056] disabled:opacity-70 text-white font-mulish text-xs sm:text-[13px] tracking-wide transition-colors cursor-pointer mt-1 inline-flex items-center justify-center gap-2"
           >
-            {isSubmitting ? "Please wait..." : buttonLabel}
+            {(isSubmitting || isRedirecting) && (
+              <Loader2 className="w-4 h-4 animate-spin" strokeWidth={2} />
+            )}
+            <span>
+              {isRedirecting
+                ? redirectMessage
+                : isSubmitting
+                  ? "Please wait..."
+                  : buttonLabel}
+            </span>
           </button>
         </form>
 
@@ -405,6 +432,27 @@ export function LoginForm() {
           Back to home
         </Link>
       </div>
+
+      {/* Redirect Loader Overlay (Test 9) */}
+      {isRedirecting && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-live="assertive"
+          aria-label={redirectMessage}
+          className="fixed inset-0 z-[130] bg-white/85 backdrop-blur-[2px] flex items-center justify-center p-5"
+        >
+          <div className="flex flex-col items-center gap-3 text-center">
+            <Loader2
+              className="w-7 h-7 text-[#5d516b] animate-spin"
+              strokeWidth={1.8}
+            />
+            <p className="font-mulish text-sm text-neutral-800 font-medium">
+              {redirectMessage}
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

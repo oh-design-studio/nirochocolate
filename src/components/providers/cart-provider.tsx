@@ -22,23 +22,33 @@ export interface CartItem {
   checkoutInput?: CheckoutItemInput;
 }
 
+export interface PriceSyncItem {
+  itemType: "product" | "gift_card" | "subscription";
+  slug: string;
+  unitPricePaise: number;
+}
+
 interface CartContextValue {
   items: CartItem[];
   totalCount: number;
   subtotalPaise: number;
   orderNote: string;
   isCartOpen: boolean;
+  paidInOtherTabMessage: string | null;
+  dismissPaidInOtherTabMessage: () => void;
   openCart: () => void;
   closeCart: () => void;
   addItem: (item: CartItem) => void;
   updateQuantity: (id: string, quantity: number) => void;
   removeItem: (id: string) => void;
   setOrderNote: (note: string) => void;
-  clearCart: () => void;
+  syncItemPrices: (updates: PriceSyncItem[]) => void;
+  clearCart: (options?: { markPaid?: boolean; orderNumber?: string }) => void;
 }
 
 const STORAGE_KEY = "jenwey_cart_v1";
 const NOTE_STORAGE_KEY = "jenwey_cart_note_v1";
+const PAID_SYNC_KEY = "jenwey_cart_paid_sync_v1";
 
 const CartContext = createContext<CartContextValue | null>(null);
 
@@ -50,12 +60,15 @@ export function formatPaiseToInr(paise: number): string {
   })}`;
 }
 
-/** Global client cart state with localStorage persistence and drawer visibility. */
+/** Global client cart state with localStorage persistence, cross-tab sync, and drawer visibility. */
 export function CartProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([]);
   const [orderNote, setOrderNoteState] = useState("");
   const [isHydrated, setIsHydrated] = useState(false);
   const [isCartOpen, setIsCartOpen] = useState(false);
+  const [paidInOtherTabMessage, setPaidInOtherTabMessage] = useState<
+    string | null
+  >(null);
 
   useEffect(() => {
     try {
@@ -102,10 +115,59 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     }
   }, [orderNote, isHydrated]);
 
+  // Keep cart state synchronized across browser tabs (prevents stale checkout after paying in another tab)
+  useEffect(() => {
+    const handleStorage = (event: StorageEvent) => {
+      if (event.storageArea !== window.localStorage) return;
+
+      if (event.key === PAID_SYNC_KEY && event.newValue) {
+        let orderLabel = "";
+        try {
+          const parsed = JSON.parse(event.newValue) as {
+            orderNumber?: string | null;
+          };
+          if (parsed?.orderNumber) {
+            orderLabel = ` (Order ${parsed.orderNumber})`;
+          }
+        } catch {
+          // Ignore malformed payload
+        }
+        setItems([]);
+        setOrderNoteState("");
+        setPaidInOtherTabMessage(
+          `Your order${orderLabel} was just completed in another tab.`
+        );
+        return;
+      }
+
+      if (event.key === STORAGE_KEY) {
+        try {
+          const parsed = event.newValue ? JSON.parse(event.newValue) : [];
+          setItems(Array.isArray(parsed) ? parsed : []);
+        } catch {
+          setItems([]);
+        }
+        return;
+      }
+
+      if (event.key === NOTE_STORAGE_KEY) {
+        setOrderNoteState(event.newValue ?? "");
+      }
+    };
+
+    window.addEventListener("storage", handleStorage);
+    return () => window.removeEventListener("storage", handleStorage);
+  }, []);
+
+  const dismissPaidInOtherTabMessage = useCallback(
+    () => setPaidInOtherTabMessage(null),
+    []
+  );
   const openCart = useCallback(() => setIsCartOpen(true), []);
   const closeCart = useCallback(() => setIsCartOpen(false), []);
 
   const addItem = useCallback((incoming: CartItem) => {
+    setPaidInOtherTabMessage(null);
     setItems((prev) => {
       const existing = prev.find((item) => item.id === incoming.id);
       if (existing) {
@@ -140,10 +202,69 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     setOrderNoteState(note.slice(0, 500));
   }, []);
 
-  const clearCart = useCallback(() => {
-    setItems([]);
-    setOrderNoteState("");
+  const syncItemPrices = useCallback((updates: PriceSyncItem[]) => {
+    if (updates.length === 0) return;
+    const productPriceBySlug = new Map<string, number>();
+    for (const update of updates) {
+      if (
+        update.itemType === "product" &&
+        Number.isSafeInteger(update.unitPricePaise) &&
+        update.unitPricePaise > 0
+      ) {
+        productPriceBySlug.set(update.slug, update.unitPricePaise);
+      }
+    }
+    if (productPriceBySlug.size === 0) return;
+
+    setItems((prev) => {
+      let changed = false;
+      const next = prev.map((item) => {
+        let slug: string | null = null;
+        if (item.checkoutInput?.itemType === "product") {
+          slug = item.checkoutInput.slug;
+        } else if (item.href.startsWith("/shop/")) {
+          slug = item.href.replace("/shop/", "").split("?")[0] || null;
+        }
+        if (!slug) return item;
+
+        const updatedPaise = productPriceBySlug.get(slug);
+        if (updatedPaise === undefined || updatedPaise === item.pricePaise) {
+          return item;
+        }
+        changed = true;
+        return {
+          ...item,
+          pricePaise: updatedPaise,
+          priceFormatted: formatPaiseToInr(updatedPaise),
+        };
+      });
+      return changed ? next : prev;
+    });
   }, []);
+
+  const clearCart = useCallback(
+    (options?: { markPaid?: boolean; orderNumber?: string }) => {
+      setItems([]);
+      setOrderNoteState("");
+      setPaidInOtherTabMessage(null);
+      if (options?.markPaid) {
+        try {
+          window.localStorage.setItem(STORAGE_KEY, JSON.stringify([]));
+          window.localStorage.setItem(NOTE_STORAGE_KEY, "");
+          window.localStorage.setItem(
+            PAID_SYNC_KEY,
+            JSON.stringify({
+              paidAt: Date.now(),
+              orderNumber: options.orderNumber ?? null,
+            })
+          );
+        } catch {
+          // Ignore storage write errors
+        }
+      }
+    },
+    []
+  );
 
   const totalCount = useMemo(
     () => items.reduce((sum, item) => sum + item.quantity, 0),
@@ -162,12 +283,15 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       subtotalPaise,
       orderNote,
       isCartOpen,
+      paidInOtherTabMessage,
+      dismissPaidInOtherTabMessage,
       openCart,
       closeCart,
       addItem,
       updateQuantity,
       removeItem,
       setOrderNote,
+      syncItemPrices,
       clearCart,
     }),
     [
@@ -176,12 +300,15 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       subtotalPaise,
       orderNote,
       isCartOpen,
+      paidInOtherTabMessage,
+      dismissPaidInOtherTabMessage,
       openCart,
       closeCart,
       addItem,
       updateQuantity,
       removeItem,
       setOrderNote,
+      syncItemPrices,
       clearCart,
     ]
   );
