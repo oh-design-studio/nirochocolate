@@ -3,13 +3,16 @@ import Image from "next/image";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "cn";
-import { Reveal } from "@/components/motion/reveal";
+import { IndulgeLuxuryMotion } from "./IndulgeLuxuryMotion";
 
 export function IndulgeLuxury() {
   return (
-    <section className="relative z-30 w-full bg-[#181818] text-white mt-0 lg:-mt-[calc(100vh-88px)] flex flex-col items-center justify-start text-center px-4 sm:px-6 md:px-8 pt-16 sm:pt-20 lg:pt-24 pb-4 sm:pb-6 overflow-hidden shadow-2xl">
-      {/* 1. Header Text Block (Animated as a unified block) */}
-      <Reveal className="w-full max-w-5xl mx-auto flex flex-col items-center justify-center text-center z-10">
+    <IndulgeLuxuryMotion className="relative z-30 w-full bg-[#181818] text-white mt-0 lg:-mt-[calc(100vh-88px)] flex flex-col items-center justify-start text-center px-4 sm:px-6 md:px-8 pt-16 sm:pt-20 lg:pt-24 pb-4 sm:pb-6 overflow-hidden shadow-2xl">
+      {/* 1. Header Text Block (Pure opacity fade) */}
+      <div
+        data-indulge-header
+        className="w-full max-w-5xl mx-auto flex flex-col items-center justify-center text-center z-10"
+      >
         {/* Subheading */}
         <p className="font-serif text-sm sm:text-base md:text-2xl text-white font-normal tracking-wide mb-6 sm:mb-8 text-center">
           Boutique Blended Loose Tea
@@ -40,12 +43,12 @@ export function IndulgeLuxury() {
             VIEW OUR COLLECTION
           </Link>
         </div>
-      </Reveal>
+      </div>
 
-      {/* 2. Huge Orchid Tea Image with gentle fade-up Reveal */}
-      <Reveal
-        delay={0.12}
-        className="relative w-full max-w-7xl 2xl:max-w-[1680px] mx-auto mt-4 sm:mt-6 pointer-events-none select-none flex justify-center"
+      {/* 2. Huge Orchid Tea Image (Rises & fades in once header completes) */}
+      <div
+        data-indulge-image
+        className="relative z-0 w-full max-w-7xl 2xl:max-w-[1680px] mx-auto mt-2 sm:mt-3 lg:mt-3 pointer-events-none select-none flex justify-center will-change-transform"
       >
         <Image
           src="/images/luxury-orchid-tea.webp"
@@ -55,7 +58,7 @@ export function IndulgeLuxury() {
           sizes="(min-width: 1536px) 1680px, (min-width: 1024px) 1400px, 100vw"
           className="w-full h-auto max-h-[72vh] sm:max-h-[80vh] lg:max-h-[86vh] object-contain object-top scale-[1.18] origin-top transition-transform duration-300"
         />
-      </Reveal>
-    </section>
+      </div>
+    </IndulgeLuxuryMotion>
   );
 }

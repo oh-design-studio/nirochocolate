@@ -4,6 +4,7 @@ import React, { useEffect, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { useLenis } from "lenis/react";
+import { ScrollTrigger } from "@/lib/gsap";
 import "lenis/dist/lenis.css";
 
 // Dynamically import ReactLenis so Lenis runtime JS is not part of the critical SSR / initial paint bundle
@@ -24,14 +25,27 @@ function getReducedMotionSnapshot() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
+/** Keeps GSAP ScrollTrigger synchronized with Lenis smooth scroll and route changes. */
 function LenisRouteSync() {
   const pathname = usePathname();
   const lenis = useLenis();
 
   useEffect(() => {
     if (!lenis) return;
+    const handleScroll = () => {
+      ScrollTrigger.update();
+    };
+    lenis.on("scroll", handleScroll);
+    return () => {
+      lenis.off("scroll", handleScroll);
+    };
+  }, [lenis]);
+
+  useEffect(() => {
+    if (!lenis) return;
     const raf = requestAnimationFrame(() => {
       lenis.resize();
+      ScrollTrigger.refresh();
     });
     return () => cancelAnimationFrame(raf);
   }, [pathname, lenis]);
