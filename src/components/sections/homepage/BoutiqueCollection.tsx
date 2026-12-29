@@ -5,6 +5,7 @@ import Image from "next/image";
 import { useLenis } from "lenis/react";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "cn";
+import { ScrollTrigger } from "@/lib/gsap";
 import { Reveal, StaggerContainer, StaggerItem } from "@/components/motion/reveal";
 
 export interface BoutiqueProduct {
@@ -129,6 +130,7 @@ export function BoutiqueCollection() {
     setVisibleCount(BOUTIQUE_PRODUCTS.length); // reveals remaining 2 rows (8 items)
     requestAnimationFrame(() => {
       lenis?.resize();
+      ScrollTrigger.refresh();
     });
   };
 

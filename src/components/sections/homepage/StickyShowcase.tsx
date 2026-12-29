@@ -2,6 +2,7 @@ import React from "react";
 import Image from "next/image";
 import { ParallaxImage } from "@/components/motion/parallax-image";
 import { ShowcasePanel, type ShowcaseProduct } from "./ShowcasePanel";
+import { StickyShowcaseMotion } from "./StickyShowcaseMotion";
 
 export const SHOWCASE_PRODUCTS: ShowcaseProduct[] = [
   {
@@ -42,7 +43,10 @@ function LeftColumn() {
     <div className="relative w-full h-full bg-white overflow-hidden">
       {/* 1. Base Layer: Blooming Tea Balls */}
       <div className="absolute inset-0 z-10 w-full h-full bg-white flex items-center justify-center p-8 sm:p-10 lg:p-12 xl:p-16">
-        <div className="relative w-full h-full flex items-center justify-center">
+        <div
+          data-showcase-item-blooming
+          className="relative w-full h-full flex items-center justify-center will-change-transform"
+        >
           <Image
             src="/images/blooming-tea-balls.webp"
             alt="Blooming Tea Balls"
@@ -54,8 +58,14 @@ function LeftColumn() {
       </div>
 
       {/* 2. Phase 2 Layer: Green cocktail lifestyle photo */}
-      <div className="absolute inset-0 z-20 w-full h-full bg-[#224225] overflow-hidden">
-        <div className="absolute inset-0 h-[116%] -top-[8%] w-full">
+      <div
+        data-showcase-left-phase2
+        className="absolute inset-0 z-20 w-full h-full bg-[#224225] overflow-hidden will-change-transform"
+      >
+        <div
+          data-showcase-parallax-cocktail
+          className="absolute inset-0 h-[116%] -top-[8%] w-full will-change-transform"
+        >
           <Image
             src="/images/tea-cakes-lifestyle.webp"
             alt="Hand Made Tea Cakes Cocktails"
@@ -64,11 +74,23 @@ function LeftColumn() {
             className="object-cover object-center w-full h-full"
           />
         </div>
+        {/* Black bottom-to-top curtain reveal */}
+        <div
+          data-showcase-curtain-cocktail
+          aria-hidden="true"
+          className="absolute inset-0 z-10 bg-[#131313] pointer-events-none origin-top will-change-transform motion-reduce:hidden"
+        />
       </div>
 
       {/* 3. Phase 4 Layer: Luxe Fall Tea loose leaf photo on white */}
-      <div className="absolute inset-0 z-30 w-full h-full bg-white flex items-center justify-center p-8 sm:p-10 lg:p-12 xl:p-16 overflow-hidden">
-        <div className="relative w-full h-full flex items-center justify-center">
+      <div
+        data-showcase-left-phase4
+        className="absolute inset-0 z-30 w-full h-full bg-white flex items-center justify-center p-8 sm:p-10 lg:p-12 xl:p-16 overflow-hidden will-change-transform"
+      >
+        <div
+          data-showcase-item-luxe
+          className="relative w-full h-full flex items-center justify-center will-change-transform"
+        >
           <Image
             src="/images/luxe-fall-tea.webp"
             alt="Jenwey Luxe Fall Teas"
@@ -86,7 +108,10 @@ function MiddleSection({ products }: { products: ShowcaseProduct[] }) {
   return (
     <div className="relative w-full h-full bg-[#171717] overflow-hidden">
       {/* 1. Base Track: Panel 1 (Black text) and Panel 2 (White Tea Disks) */}
-      <div className="w-full h-[200%] flex flex-col">
+      <div
+        data-showcase-middle-track
+        className="w-full h-[200%] flex flex-col will-change-transform"
+      >
         {/* Panel 1: Black Text Panel (Blooming Tea Ball Gift Set) */}
         <div className="w-full h-1/2 flex items-center justify-start">
           <ShowcasePanel product={products[0]} />
@@ -94,7 +119,10 @@ function MiddleSection({ products }: { products: ShowcaseProduct[] }) {
 
         {/* Panel 2: White Tea Disks Image Panel */}
         <div className="w-full h-1/2 bg-white flex items-center justify-center p-8 sm:p-10 lg:p-12 xl:p-16">
-          <div className="relative w-full h-full flex items-center justify-center">
+          <div
+            data-showcase-item-disks
+            className="relative w-full h-full flex items-center justify-center will-change-transform"
+          >
             <Image
               src="/images/tea-disks.webp"
               alt="Artisan Tea Disks"
@@ -106,9 +134,15 @@ function MiddleSection({ products }: { products: ShowcaseProduct[] }) {
         </div>
       </div>
 
-      {/* 2. Phase 3 & 5 Layer: Tea Box Gift Set on white */}
-      <div className="absolute inset-0 z-20 w-full h-full bg-white flex items-center justify-center p-8 sm:p-10 lg:p-12 xl:p-16 overflow-hidden">
-        <div className="relative w-full h-full flex items-center justify-center">
+      {/* 2. Phase 3 Layer: Tea Box Gift Set on white */}
+      <div
+        data-showcase-middle-phase3
+        className="absolute inset-0 z-20 w-full h-full bg-white flex items-center justify-center p-8 sm:p-10 lg:p-12 xl:p-16 overflow-hidden will-change-transform"
+      >
+        <div
+          data-showcase-item-box
+          className="relative w-full h-full flex items-center justify-center will-change-transform"
+        >
           <Image
             src="/images/tea-box.webp"
             alt="Hand Made Tea Cakes Gift Box Set"
@@ -120,7 +154,10 @@ function MiddleSection({ products }: { products: ShowcaseProduct[] }) {
       </div>
 
       {/* 3. Phase 5 Layer: Jenwey Luxe Fall Teas black text panel */}
-      <div className="absolute inset-0 z-20 w-full h-full bg-[#171717] flex items-center justify-start">
+      <div
+        data-showcase-middle-phase5
+        className="absolute inset-0 z-30 w-full h-full bg-[#171717] flex items-center justify-start will-change-transform"
+      >
         <ShowcasePanel product={products[2]} />
       </div>
     </div>
@@ -132,7 +169,10 @@ function RightColumn({ product }: { product: ShowcaseProduct }) {
     <div className="relative w-full h-full bg-[#1a2e1d] overflow-hidden">
       {/* 1. Base Layer: Teapot Lifestyle Photo on Green */}
       <div className="absolute inset-0 z-10 w-full h-full bg-[#1a2e1d] overflow-hidden">
-        <div className="absolute inset-0 h-[116%] -top-[8%] w-full">
+        <div
+          data-showcase-parallax-teapot
+          className="absolute inset-0 h-[116%] -top-[8%] w-full will-change-transform"
+        >
           <Image
             src="/images/tea-lifestyle.webp"
             alt="Lifestyle Tea Table"
@@ -141,10 +181,19 @@ function RightColumn({ product }: { product: ShowcaseProduct }) {
             className="object-cover object-left w-full h-full"
           />
         </div>
+        {/* Black bottom-to-top curtain reveal */}
+        <div
+          data-showcase-curtain-teapot
+          aria-hidden="true"
+          className="absolute inset-0 z-10 bg-[#131313] pointer-events-none origin-top will-change-transform motion-reduce:hidden"
+        />
       </div>
 
       {/* 2. Top Layer: Black Text Panel (Hand Made Tea Cakes) */}
-      <div className="absolute inset-0 z-20 w-full h-full bg-[#171717] flex items-center justify-start">
+      <div
+        data-showcase-right-phase2
+        className="absolute inset-0 z-20 w-full h-full bg-[#171717] flex items-center justify-start will-change-transform"
+      >
         <ShowcasePanel product={product} />
       </div>
     </div>
@@ -157,7 +206,7 @@ function RightColumn({ product }: { product: ShowcaseProduct }) {
 
 export function StickyShowcase() {
   return (
-    <section className="relative w-full bg-[#131313] border-t border-white/5 h-auto lg:h-[600vh]">
+    <StickyShowcaseMotion className="relative w-full bg-[#131313] border-t border-white/5 h-auto lg:h-[600vh]">
       {/* =========================================================
           DESKTOP PINNED CONTAINER (Sticky below 88px navbar)
          ========================================================= */}
@@ -250,6 +299,6 @@ export function StickyShowcase() {
           <ShowcasePanel product={SHOWCASE_PRODUCTS[2]} />
         </div>
       </div>
-    </section>
+    </StickyShowcaseMotion>
   );
 }
